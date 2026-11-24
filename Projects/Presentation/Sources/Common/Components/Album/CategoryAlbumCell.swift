@@ -167,7 +167,7 @@ final class CategoryAlbumCell: UICollectionViewCell {
 
     // MARK: - Configure
 
-    func configure(with viewModel: CategoryAlbumCellViewModel) {
+    func configure(with viewModel: CategoryAlbumCellViewModel, imageLoader: any ImageLoadable) {
         assetIdentifier = viewModel.localIdentifier
 
         iconView.image = UIImage(named: viewModel.systemIconName, in: .module, with: nil)?.withRenderingMode(.alwaysTemplate)
@@ -176,7 +176,7 @@ final class CategoryAlbumCell: UICollectionViewCell {
         countLabel.text = String(localized: "사진 \(viewModel.photoCount.formatted())장", bundle: .module)
 
         let size = CGSize(width: 88, height: 88)
-        viewModel.loadImageProgressive(size: size) { [weak self] image, _ in
+        imageLoader.loadImageProgressive(id: viewModel.localIdentifier, size: size) { [weak self] image, _ in
             guard let self, self.assetIdentifier == viewModel.localIdentifier else { return }
             self.thumbImageView.image = image
         }

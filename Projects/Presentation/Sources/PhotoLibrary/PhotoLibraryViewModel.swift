@@ -63,7 +63,7 @@ public final class PhotoLibraryViewModel: BaseViewModel {
         var items = [PhotoCellItemViewModel]()
 
         for i in 0..<20 {
-            items.append(PhotoCellItemViewModel(localIdentifier: "\(i)", imageLoader: self))
+            items.append(PhotoCellItemViewModel(localIdentifier: "\(i)"))
         }
 
         self.photos = [PhotoHeader(title: "-", count: 0): items]
@@ -166,7 +166,6 @@ public final class PhotoLibraryViewModel: BaseViewModel {
                     values.map {
                         PhotoCellItemViewModel(
                             localIdentifier: $0.localIdentifier,
-                            imageLoader: self,
                             isUnanalysis: $0.isUnanalysis,
                             isVideo: $0.isVideo
                         )

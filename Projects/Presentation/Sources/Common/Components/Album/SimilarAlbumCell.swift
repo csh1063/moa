@@ -116,7 +116,7 @@ final class SimilarAlbumCell: UICollectionViewCell {
 
     // MARK: - Configure
 
-    func configure(with viewModel: SimilarAlbumCellViewModel, hasCover: Bool = false) {
+    func configure(with viewModel: SimilarAlbumCellViewModel, imageLoader: any ImageLoadable, hasCover: Bool = false) {
         currentIdentifier    = viewModel.localIdentifier
         countBadge.text      = "×\(viewModel.photoCount)"
 
@@ -132,7 +132,7 @@ final class SimilarAlbumCell: UICollectionViewCell {
         let imageViews = [frontImageView, midImageView, backImageView]
         for (index, imageView) in imageViews.enumerated() {
             guard let id = (index < ids.count ? ids[index] : ids.last) else { continue }
-            viewModel.imageLoader.loadImageProgressive(id: id, size: CGSize(width: 128, height: 128)) { [weak self] image, _ in
+            imageLoader.loadImageProgressive(id: id, size: CGSize(width: 128, height: 128)) { [weak self] image, _ in
                 guard let self, self.currentIdentifier == viewModel.localIdentifier else { return }
                 imageView.image = image
             }

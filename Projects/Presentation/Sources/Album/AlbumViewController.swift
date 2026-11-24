@@ -274,7 +274,7 @@ final class AlbumViewController: BaseViewController {
                 widthDimension: .fractionalWidth(1.0),
                 heightDimension: .absolute(rowHeight * CGFloat(realCategoryCount))
             )
-            let categoryGroup = NSCollectionLayoutGroup.vertical(layoutSize: categoryGroupSize, subitem: item, count: realCategoryCount)
+            let categoryGroup = NSCollectionLayoutGroup.vertical(layoutSize: categoryGroupSize, repeatingSubitem: item, count: realCategoryCount)
 
             let videoGroupSize = NSCollectionLayoutSize(
                 widthDimension: .fractionalWidth(1.0),
@@ -389,17 +389,20 @@ final class AlbumViewController: BaseViewController {
 extension AlbumViewController {
     private func configureDataSource() {
 
-        let timeRegistration = UICollectionView.CellRegistration<DateAlbumCell, DateAlbumCellViewModel> { cell, _, vm in
-            cell.configure(with: vm)
+        let timeRegistration = UICollectionView.CellRegistration<DateAlbumCell, DateAlbumCellViewModel> { [weak self] cell, _, vm in
+            guard let self else { return }
+            cell.configure(with: vm, imageLoader: self.viewModel)
         }
 
-        let tripRegistration = UICollectionView.CellRegistration<TravelAlbumCell, TravelAlbumCellViewModel> { cell, _, vm in
-            cell.configure(with: vm)
+        let tripRegistration = UICollectionView.CellRegistration<TravelAlbumCell, TravelAlbumCellViewModel> { [weak self] cell, _, vm in
+            guard let self else { return }
+            cell.configure(with: vm, imageLoader: self.viewModel)
         }
 
-        let addressRegistration = UICollectionView.CellRegistration<LocationAlbumCell, LocationAlbumCellViewModel> { cell, indexPath, vm in
+        let addressRegistration = UICollectionView.CellRegistration<LocationAlbumCell, LocationAlbumCellViewModel> { [weak self] cell, indexPath, vm in
+            guard let self else { return }
             let style: AddressCellStyle = (indexPath.item == 0) ? .large : .small
-            cell.configure(with: vm, style: style)
+            cell.configure(with: vm, style: style, imageLoader: self.viewModel)
         }
 
         let categoryRegistration = UICollectionView.CellRegistration<CategoryAlbumCell, CategoryAlbumCellViewModel> { [weak self] cell, indexPath, vm in
@@ -417,19 +420,22 @@ extension AlbumViewController {
                 cell.isFirst = (indexPath.item == 0)
                 cell.isLast  = (indexPath.item == self.categoryRealCount - 1)
             }
-            cell.configure(with: vm)
+            cell.configure(with: vm, imageLoader: self.viewModel)
         }
 
-        let faceRegistration = UICollectionView.CellRegistration<FaceAlbumCell, FaceAlbumCellViewModel> { cell, _, vm in
-            cell.configure(with: vm)
+        let faceRegistration = UICollectionView.CellRegistration<FaceAlbumCell, FaceAlbumCellViewModel> { [weak self] cell, _, vm in
+            guard let self else { return }
+            cell.configure(with: vm, imageLoader: self.viewModel)
         }
 
-        let animalRegistration = UICollectionView.CellRegistration<AnimalAlbumCell, AnimalAlbumCellViewModel> { cell, _, vm in
-            cell.configure(with: vm)
+        let animalRegistration = UICollectionView.CellRegistration<AnimalAlbumCell, AnimalAlbumCellViewModel> { [weak self] cell, _, vm in
+            guard let self else { return }
+            cell.configure(with: vm, imageLoader: self.viewModel)
         }
 
-        let similarRegistration = UICollectionView.CellRegistration<SimilarAlbumCell, SimilarAlbumCellViewModel> { cell, _, vm in
-            cell.configure(with: vm)
+        let similarRegistration = UICollectionView.CellRegistration<SimilarAlbumCell, SimilarAlbumCellViewModel> { [weak self] cell, _, vm in
+            guard let self else { return }
+            cell.configure(with: vm, imageLoader: self.viewModel)
         }
 
         let headerRegistration = UICollectionView.SupplementaryRegistration<AlbumSectionHeaderView>(

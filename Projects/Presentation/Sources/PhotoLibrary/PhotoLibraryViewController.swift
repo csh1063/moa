@@ -266,8 +266,9 @@ final class PhotoLibraryViewController: BaseViewController {
 
 extension PhotoLibraryViewController {
     private func configureDataSource() {
-        let cellRegistration = UICollectionView.CellRegistration<PhotoCell, PhotoCellItemViewModel> { cell, indexPath, cellViewModel in
-            cell.configure(with: cellViewModel, index: indexPath.row)
+        let cellRegistration = UICollectionView.CellRegistration<PhotoCell, PhotoCellItemViewModel> { [weak self] cell, indexPath, cellViewModel in
+            guard let self else { return }
+            cell.configure(with: cellViewModel, index: indexPath.row, imageLoader: self.viewModel)
             // 셀 자체 탭 제스처 때문에 didSelect가 안 불려서 직접 연결한다
             cell.onImageTap = { [weak self] in
                 self?.viewModel.send(.selectItem(id: cellViewModel.localIdentifier))

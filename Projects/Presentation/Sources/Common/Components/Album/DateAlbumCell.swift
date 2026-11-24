@@ -143,7 +143,7 @@ final class DateAlbumCell: UICollectionViewCell {
 
     // MARK: - Configure
 
-    func configure(with viewModel: DateAlbumCellViewModel) {
+    func configure(with viewModel: DateAlbumCellViewModel, imageLoader: any ImageLoadable) {
 
         currentIdentifier = viewModel.localIdentifier
         yearLabel.text  = viewModel.displayName
@@ -155,7 +155,7 @@ final class DateAlbumCell: UICollectionViewCell {
         photoViews.forEach { $0.image = nil }
 
         let size = CGSize(width: 300, height: 300)
-        viewModel.loadImageProgressive(size: size) { [weak self] image, _ in
+        imageLoader.loadImageProgressive(id: viewModel.localIdentifier, size: size) { [weak self] image, _ in
             guard let self, self.currentIdentifier == viewModel.localIdentifier else { return }
             photoViews.forEach { $0.image = image }
             self.placeholderIcon.isHidden = image != nil

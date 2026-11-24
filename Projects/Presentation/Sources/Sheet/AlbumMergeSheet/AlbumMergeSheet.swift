@@ -24,8 +24,10 @@ final class AlbumMergeSheet: UIViewController {
     private static let similarThreshold: Float = 0.5
 
     private let sections: [MergeSection]
-    private let imageUseCase: PhotoImageUseCase
+    private let imageLoader: PhotoImageLoader
     private let albumUseCase: AlbumUseCase
+    /// 얼굴/동물 커버 크롭 위치 — 시트가 뜰 때 한 번에 조회한다(nil이면 아직 조회 중)
+    private var coverBoxes: [UUID: CGRect]?
     private let isTravel: Bool
     private var selectedIds: Set<UUID> = []
 
@@ -135,7 +137,7 @@ final class AlbumMergeSheet: UIViewController {
         }
         self.sections = sections
 
-        self.imageUseCase = imageUseCase
+        self.imageLoader = PhotoImageLoader(imageUseCase: imageUseCase)
         self.albumUseCase = albumUseCase
         self.isTravel = isTravel
         super.init(nibName: nil, bundle: nil)
@@ -155,6 +157,16 @@ final class AlbumMergeSheet: UIViewController {
         super.viewDidLoad()
         setupLayout()
         updateConfirmButton()
+        loadCoverBoxes()
+    }
+
+    private func loadCoverBoxes() {
+        let albumIds = sections.flatMap { $0.items.map(\.album.id) }
+        Task { [weak self] in
+            guard let self else { return }
+            self.coverBoxes = (try? await self.albumUseCase.fetchCoverBoundingBoxes(albumIds: albumIds)) ?? [:]
+            self.collectionView.reloadData()
+        }
     }
 
     // MARK: - Setup
@@ -231,10 +243,12 @@ extension AlbumMergeSheet: UICollectionViewDataSource {
         let album = sections[indexPath.section].items[indexPath.item].album
         cell.setSelected(selectedIds.contains(album.id))
 
+        let box = coverBoxes?[album.id]
+        let loader: (any ImageLoadable)? = coverBoxes == nil ? nil : imageLoader
         if isTravel {
-            cell.configure(album: album, imageUseCase: imageUseCase, albumUseCase: albumUseCase, name: album.displayName, dateRangeText: Self.dateRangeText(for: album))
+            cell.configure(album: album, coverBoundingBox: box, imageLoader: loader, name: album.displayName, dateRangeText: Self.dateRangeText(for: album))
         } else {
-            cell.configure(album: album, imageUseCase: imageUseCase, albumUseCase: albumUseCase)
+            cell.configure(album: album, coverBoundingBox: box, imageLoader: loader)
         }
 
         return cell
@@ -404,27 +418,19 @@ private final class AlbumMergeCell: UICollectionViewCell {
         dateLabel.text = nil
     }
 
-    func configure(album: Album, imageUseCase: PhotoImageUseCase, albumUseCase: AlbumUseCase, name: String? = nil, dateRangeText: String? = nil) {
+    /// imageLoader가 nil이면 커버 위치를 아직 못 받은 상태라 이미지는 건너뛴다(원본 → 크롭으로 깜빡이지 않게)
+    func configure(album: Album, coverBoundingBox: CGRect?, imageLoader: (any ImageLoadable)?, name: String? = nil, dateRangeText: String? = nil) {
         let isAnimal = album.from == "animal"
         faceCellView.isHidden = isAnimal
         animalCellView.isHidden = !isAnimal
 
-        if isAnimal {
-            let viewModel = AnimalCellViewModel(
-                albumId: album.id,
-                photoId: album.coverPhotoIdentifier ?? "",
-                imageUseCase: imageUseCase,
-                albumUseCase: albumUseCase
-            )
-            animalCellView.configure(with: viewModel)
-        } else {
-            let viewModel = FaceCellViewModel(
-                albumId: album.id,
-                photoId: album.coverPhotoIdentifier ?? "",
-                imageUseCase: imageUseCase,
-                albumUseCase: albumUseCase
-            )
-            faceCellView.configure(with: viewModel)
+        if let imageLoader {
+            let photoId = album.coverPhotoIdentifier ?? ""
+            if isAnimal {
+                animalCellView.configure(with: AnimalCellViewModel(photoId: photoId, boundingBox: coverBoundingBox), imageLoader: imageLoader)
+            } else {
+                faceCellView.configure(with: FaceCellViewModel(photoId: photoId, boundingBox: coverBoundingBox), imageLoader: imageLoader)
+            }
         }
 
         nameLabel.text = name

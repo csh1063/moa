@@ -30,6 +30,8 @@ final class AlbumListViewController: BaseViewController {
 
     private let actionBar = AlbumSelectionActionBar()
 
+    private let loadingView = CardStackLoadingView()
+
     private let viewModel: AlbumListViewModel
 
     private var cancellables = Set<AnyCancellable>()
@@ -86,6 +88,7 @@ final class AlbumListViewController: BaseViewController {
 
         self.view.addSubview(naviView)
         self.view.addSubview(collectionView)
+        self.view.addSubview(loadingView)
         self.view.addSubview(actionBar)
 
         self.configureDataSource()
@@ -101,6 +104,11 @@ final class AlbumListViewController: BaseViewController {
             make.bottom.equalToSuperview()
         }
 
+        loadingView.snp.makeConstraints { make in
+            make.center.equalTo(collectionView)
+            make.width.height.equalTo(60)
+        }
+
         actionBar.snp.makeConstraints { make in
             make.leading.trailing.bottom.equalToSuperview()
             make.height.equalTo(88)
@@ -114,6 +122,14 @@ final class AlbumListViewController: BaseViewController {
         let output = viewModel.transform()
         output.albumData.sink { [weak self] data in
             self?.applySnapshot(data: data)
+        }
+        .store(in: &cancellables)
+
+        // 처음 불러오는 동안은 빈 화면 대신 로딩
+        output.isLoading.sink { [weak self] isLoading in
+            guard let self else { return }
+            loadingView.isHidden = !isLoading
+            isLoading ? loadingView.startAnimating() : loadingView.stopAnimating()
         }
         .store(in: &cancellables)
 
@@ -403,47 +419,55 @@ extension AlbumListViewController {
     private func configureDataSource() {
 
         let dateRegistration = UICollectionView.CellRegistration<DateAlbumCell, DateAlbumCellViewModel> { [weak self] cell, _, vm in
-            cell.configure(with: vm)
-            self?.applySelectionOverlay(to: cell, album: vm.album)
+            guard let self else { return }
+            cell.configure(with: vm, imageLoader: self.viewModel)
+            self.applySelectionOverlay(to: cell, album: vm.album)
         }
 
         let travelRegistration = UICollectionView.CellRegistration<TravelAlbumCell, TravelAlbumCellViewModel> { [weak self] cell, _, vm in
-            cell.configure(with: vm)
-            self?.applySelectionOverlay(to: cell, album: vm.album)
+            guard let self else { return }
+            cell.configure(with: vm, imageLoader: self.viewModel)
+            self.applySelectionOverlay(to: cell, album: vm.album)
         }
 
         let locationRegistration = UICollectionView.CellRegistration<LocationAlbumCell, LocationAlbumCellViewModel> { [weak self] cell, _, vm in
 //            let style: AddressCellStyle = (indexPath.item == 0) ? .large : .small
-            cell.configure(with: vm, style: .small)
-            self?.applySelectionOverlay(to: cell, album: vm.album)
+            guard let self else { return }
+            cell.configure(with: vm, style: .small, imageLoader: self.viewModel)
+            self.applySelectionOverlay(to: cell, album: vm.album)
         }
 
         let categoryRegistration = UICollectionView.CellRegistration<CategoryAlbumCell, CategoryAlbumCellViewModel> { [weak self] cell, _, vm in
 //            let items = self.dataSource.snapshot().itemIdentifiers(inSection: .category)
 //            cell.isFirst = (indexPath.item == 0)
 //            cell.isLast  = (indexPath.item == items.count - 1)
-            cell.configure(with: vm)
-            self?.applySelectionOverlay(to: cell, album: vm.album)
+            guard let self else { return }
+            cell.configure(with: vm, imageLoader: self.viewModel)
+            self.applySelectionOverlay(to: cell, album: vm.album)
         }
 
         let libraryGridRegistration = UICollectionView.CellRegistration<LibraryAlbumGridCell, CategoryAlbumCellViewModel> { [weak self] cell, _, vm in
-            cell.configure(with: vm)
-            self?.applySelectionOverlay(to: cell, album: vm.album)
+            guard let self else { return }
+            cell.configure(with: vm, imageLoader: self.viewModel)
+            self.applySelectionOverlay(to: cell, album: vm.album)
         }
 
         let faceRegistration = UICollectionView.CellRegistration<FaceAlbumGridCell, FaceAlbumCellViewModel> { [weak self] cell, _, vm in
-            cell.configure(with: vm)
-            self?.applySelectionOverlay(to: cell, album: vm.album)
+            guard let self else { return }
+            cell.configure(with: vm, imageLoader: self.viewModel)
+            self.applySelectionOverlay(to: cell, album: vm.album)
         }
 
         let animalRegistration = UICollectionView.CellRegistration<AnimalAlbumGridCell, AnimalAlbumCellViewModel> { [weak self] cell, _, vm in
-            cell.configure(with: vm)
-            self?.applySelectionOverlay(to: cell, album: vm.album)
+            guard let self else { return }
+            cell.configure(with: vm, imageLoader: self.viewModel)
+            self.applySelectionOverlay(to: cell, album: vm.album)
         }
 
         let similarRegistration = UICollectionView.CellRegistration<SimilarAlbumCell, SimilarAlbumCellViewModel> { [weak self] cell, _, vm in
-            cell.configure(with: vm, hasCover: true)
-            self?.applySelectionOverlay(to: cell, album: vm.album)
+            guard let self else { return }
+            cell.configure(with: vm, imageLoader: self.viewModel, hasCover: true)
+            self.applySelectionOverlay(to: cell, album: vm.album)
         }
 
         dataSource = UICollectionViewDiffableDataSource<Int, AlbumType>(

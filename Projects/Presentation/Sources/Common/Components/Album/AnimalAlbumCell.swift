@@ -105,7 +105,7 @@ final class AnimalAlbumCell: UICollectionViewCell {
 
     // MARK: - Configure
 
-    func configure(with viewModel: AnimalAlbumCellViewModel) {
+    func configure(with viewModel: AnimalAlbumCellViewModel, imageLoader: any ImageLoadable) {
         currentIdentifier = viewModel.localIdentifier
         countBadge.text   = viewModel.photoCount.formatted()
 
@@ -119,7 +119,7 @@ final class AnimalAlbumCell: UICollectionViewCell {
             nameLabel.font      = .italicSystemFont(ofSize: 12)
         }
 
-        animalCellView.configure(with: viewModel.animalCellViewModel) { [weak self] loaded in
+        animalCellView.configure(with: viewModel.animalCellViewModel, imageLoader: imageLoader) { [weak self] loaded in
             guard let self, self.currentIdentifier == viewModel.localIdentifier else { return }
             self.placeholderIcon.isHidden = loaded
         }

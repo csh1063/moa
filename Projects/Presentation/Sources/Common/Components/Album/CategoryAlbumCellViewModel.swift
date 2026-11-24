@@ -18,19 +18,17 @@ struct CategoryAlbumCellViewModel: AlbumCellViewModel {
     var photoCount: Int
 
     var album: Album
-    var imageLoader: any ImageLoadable
 
     let systemIconName: String
     let iconColor: UIColor
 
-    init(album: Album, imageLoader: any ImageLoadable) {
+    init(album: Album) {
         self.id = album.id
         self.localIdentifier = album.coverPhotoIdentifier ?? ""
         self.displayName = album.displayName.replacingOccurrences(of: "_", with: " ")
         self.formattedDate = ""
         self.photoCount = album.photoCount
         self.album = album
-        self.imageLoader = imageLoader
 
         // album.name == 카테고리 key
         switch album.name {

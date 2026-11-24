@@ -526,7 +526,7 @@ public final class DefaultSimilarPhotoClusterRepository: SimilarPhotoClusterRepo
 }
 
 /// 콜백과 타임아웃 중 한 번만 resume되게 보장한다(중복 resume은 크래시)
-private final class ResumeOnceGuard {
+private final class ResumeOnceGuard: @unchecked Sendable {
     private let lock = NSLock()
     private var didResume = false
 

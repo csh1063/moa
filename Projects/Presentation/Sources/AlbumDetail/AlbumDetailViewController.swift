@@ -275,14 +275,8 @@ final class AlbumDetailViewController: BaseViewController {
 
         output.photos
             .receive(on: DispatchQueue.main)
-            .map { [weak self] photos -> [PhotoCellItemViewModel] in
-                guard let self else { return [] }
-                // 얼굴 크롭 디버깅용 로더는 FaceAlbumImageLoader(viewModel: self.viewModel)로 잠깐 바꿔서 테스트 가능
-                let imageLoader: any ImageLoadable = self.viewModel
-//                let imageLoader: any ImageLoadable = self.viewModel.isFaceAlbum
-//                    ? FaceAlbumImageLoader(viewModel: self.viewModel)
-//                    : self.viewModel
-                return photos.map { PhotoCellItemViewModel(localIdentifier: $0.localIdentifier, imageLoader: imageLoader, isVideo: $0.isVideo) }
+            .map { photos -> [PhotoCellItemViewModel] in
+                photos.map { PhotoCellItemViewModel(localIdentifier: $0.localIdentifier, isVideo: $0.isVideo) }
             }
             .sink { [weak self] photos in self?.applySnapshot(with: photos) }
             .store(in: &cancellables)
@@ -500,7 +494,8 @@ extension AlbumDetailViewController {
     private func configureDataSource() {
         let cellRegistration = UICollectionView.CellRegistration<PhotoCell, PhotoCellItemViewModel> { [weak self] cell, indexPath, cellViewModel in
             guard let self else { return }
-            cell.configure(with: cellViewModel, index: indexPath.row)
+            // 얼굴 크롭 디버깅용 로더는 FaceAlbumImageLoader(viewModel: self.viewModel)로 잠깐 바꿔서 테스트 가능
+            cell.configure(with: cellViewModel, index: indexPath.row, imageLoader: self.viewModel)
             cell.setSelectionMode(isMultiSelectMode)
             cell.setSelected(selectedIdentifiers.contains(cellViewModel.localIdentifier))
             cell.setCoverTag(pageMode == .pickCover && cellViewModel.localIdentifier == currentCoverId)

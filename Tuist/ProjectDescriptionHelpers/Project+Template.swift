@@ -78,6 +78,7 @@ extension Project {
                 name: module.name,
                 organizationName: "sanghyeon",
                 settings: .settings(
+                    base: ["OTHER_SWIFT_FLAGS": "$(inherited) -Xcc -DACCELERATE_NEW_LAPACK"],
                     configurations: [
                         .debug(name: "Debug"),
                         .release(name: "Release")

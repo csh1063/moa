@@ -175,7 +175,7 @@ final class PhotoCell: UICollectionViewCell {
 
     // MARK: - Configure
 
-    func configure(with viewModel: PhotoCellItemViewModel, index: Int) {
+    func configure(with viewModel: PhotoCellItemViewModel, index: Int, imageLoader: any ImageLoadable) {
         noImageView.colors = [
             colors[index % colors.count].withAlphaComponent(0.8),
             Theme.surfaceWarm
@@ -192,7 +192,7 @@ final class PhotoCell: UICollectionViewCell {
         videoIndicatorIcon.isHidden = !viewModel.isVideo
 
         let size = frame.size
-        viewModel.loadImageProgressive(size: CGSize(width: size.width * 2, height: size.height * 2)) { [weak self] image, isFinal in
+        imageLoader.loadImageProgressive(id: viewModel.localIdentifier, size: CGSize(width: size.width * 2, height: size.height * 2)) { [weak self] image, isFinal in
             guard let self, self.assetIdentifier == viewModel.localIdentifier else { return }
             self.mainImageView.image = image
             if isFinal { self.noImageView.stopShimmer() }

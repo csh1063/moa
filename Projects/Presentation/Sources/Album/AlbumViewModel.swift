@@ -57,6 +57,8 @@ public final class AlbumViewModel: BaseViewModel {
 
     @Published private var sections = AlbumSectionsData()
     @Published private var albums: [Album] = []
+    /// 섹션 만들기가 비동기라 늦게 끝난 옛 결과가 새 결과를 덮지 않게 순번을 맞춘다
+    private var sectionBuildId = 0
 
     var onAction: ((AlbumViewModelAction) -> Void)?
 
@@ -86,7 +88,7 @@ public final class AlbumViewModel: BaseViewModel {
                 debugLog("📂 albumsPublisher received: \(albums.count)")
                 // 다른 화면에서 바뀐 앨범도 반영되게 섹션까지 다시 만든다
                 self?.albums = albums
-                self?.buildSections(from: albums)
+                Task { await self?.buildSections(from: albums) }
             }
             .store(in: &cancellables)
     }
@@ -149,13 +151,19 @@ public final class AlbumViewModel: BaseViewModel {
             let albums = try await self.albumUseCase.fetchAll()
             self.albums = albums
 
-            self.buildSections(from: albums)
+            await self.buildSections(from: albums)
         } catch {
             debugLog("loadAlbums 실패: \(error)")
         }
     }
 
-    private func buildSections(from albums: [Album]) {
+    private func buildSections(from albums: [Album]) async {
+        sectionBuildId += 1
+        let buildId = sectionBuildId
+        let faceAlbums = albums.filter { AlbumSection.faceSectionFromValues.contains($0.from) && $0.photoCount >= 20 }
+        let coverBoxes = (try? await albumUseCase.fetchCoverBoundingBoxes(albumIds: faceAlbums.map(\.id))) ?? [:]
+        // 박스를 조회하는 사이 더 새 앨범 목록이 들어왔으면 그쪽 결과를 쓴다
+        guard buildId == sectionBuildId else { return }
 
         var data = AlbumSectionsData()
 
@@ -164,13 +172,13 @@ public final class AlbumViewModel: BaseViewModel {
                 ($0.startDate ?? Date()) > ($1.startDate ?? Date())
             }
             .map {
-                .travel(TravelAlbumCellViewModel(album: $0, imageLoader: self))
+                .travel(TravelAlbumCellViewModel(album: $0))
             }
 
         data.items[.date] = albums.filter { $0.from == "date" }
             .sorted { $0.displayName > $1.displayName }
             .map {
-                .date(DateAlbumCellViewModel(album: $0, imageLoader: self))
+                .date(DateAlbumCellViewModel(album: $0))
             }
 
         data.items[.location] = albums.filter { $0.from == "location" }
@@ -180,30 +188,29 @@ public final class AlbumViewModel: BaseViewModel {
             .prefix(3)
             .enumerated()
             .map {
-                .location(LocationAlbumCellViewModel(album: $1, imageLoader: self, isMost: $0 == 0))
+                .location(LocationAlbumCellViewModel(album: $1, isMost: $0 == 0))
             }
 
         // 영상 앨범은 "분류" 섹션 맨 뒤에 고정
         let categoryAlbums = albums.filter { $0.from == "category" }
             .sorted { $0.photoCount > $1.photoCount }
-            .map { AlbumType.category(CategoryAlbumCellViewModel(album: $0, imageLoader: self)) }
+            .map { AlbumType.category(CategoryAlbumCellViewModel(album: $0)) }
         let videoAlbums = albums.filter { $0.from == "video" }
-            .map { AlbumType.category(CategoryAlbumCellViewModel(album: $0, imageLoader: self)) }
+            .map { AlbumType.category(CategoryAlbumCellViewModel(album: $0)) }
         data.items[.category] = categoryAlbums + videoAlbums
 
-        data.items[.face] = albums.filter { AlbumSection.faceSectionFromValues.contains($0.from) }
-            .filter { $0.photoCount >= 20 }
+        data.items[.face] = faceAlbums
             .sorted { $0.photoCount > $1.photoCount }
             .map { album in
                 album.from == "animal"
-                    ? .animal(AnimalAlbumCellViewModel(album: album, imageLoader: self, imageUseCase: imageUseCase, albumUseCase: albumUseCase))
-                    : .face(FaceAlbumCellViewModel(album: album, imageLoader: self, imageUseCase: imageUseCase, albumUseCase: albumUseCase))
+                    ? .animal(AnimalAlbumCellViewModel(album: album, coverBoundingBox: coverBoxes[album.id]))
+                    : .face(FaceAlbumCellViewModel(album: album, coverBoundingBox: coverBoxes[album.id]))
             }
 
         data.items[.similar] = albums.filter { $0.from == "similar" }
             .sorted { $0.photoCount > $1.photoCount }
             .map {
-                .similar(SimilarAlbumCellViewModel(album: $0, imageLoader: self))
+                .similar(SimilarAlbumCellViewModel(album: $0))
             }
 
         // 사진첩에서 가져온 앨범 — 메인에는 최대 3개
@@ -211,7 +218,7 @@ public final class AlbumViewModel: BaseViewModel {
             .sorted { $0.createdAt > $1.createdAt }
             .prefix(3)
             .map {
-                .category(CategoryAlbumCellViewModel(album: $0, imageLoader: self))
+                .category(CategoryAlbumCellViewModel(album: $0))
             }
 
         data.totalCount = albums.count

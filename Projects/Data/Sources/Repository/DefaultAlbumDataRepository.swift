@@ -184,45 +184,29 @@ public final class DefaultAlbumDataRepository: AlbumDataRepository {
         return result
     }
 
-    /// 커버 사진 안에서 이 앨범 클러스터의 얼굴 boundingBox — 저장하지 않고 매번 찾아서 커버와 어긋나지 않게 한다
-    public func fetchCoverFaceBoundingBox(albumId: UUID) throws -> CGRect? {
+    /// 커버 사진 안에서 이 앨범 클러스터의 얼굴/동물 boundingBox — 저장하지 않고 매번 찾아서 커버와 어긋나지 않게 한다
+    public func fetchCoverBoundingBoxes(albumIds: [UUID]) throws -> [UUID: CGRect] {
+        guard !albumIds.isEmpty else { return [:] }
         let context = ModelContext(container)
-        let fetchDescriptor = FetchDescriptor<AlbumEntity>(predicate: #Predicate { $0.id == albumId })
+        let fetchDescriptor = FetchDescriptor<AlbumEntity>(predicate: #Predicate { albumIds.contains($0.id) })
 
-        guard let album = try context.fetch(fetchDescriptor).first,
-              let coverPhotoIdentifier = album.coverPhotoIdentifier else { return nil }
+        var boxes: [UUID: CGRect] = [:]
+        for album in try context.fetch(fetchDescriptor) {
+            guard let cover = album.coverPhotoIdentifier else { continue }
 
-        for cluster in album.clusters {
-            if let entity = cluster.faceEmbeddings.first(where: { $0.photo?.localIdentifier == coverPhotoIdentifier }) {
-                return CGRect(
-                    x: entity.boundingBoxX,
-                    y: entity.boundingBoxY,
-                    width: entity.boundingBoxWidth,
-                    height: entity.boundingBoxHeight
-                )
+            if let face = album.clusters.lazy
+                .compactMap({ $0.faceEmbeddings.first { $0.photo?.localIdentifier == cover } })
+                .first {
+                boxes[album.id] = CGRect(x: face.boundingBoxX, y: face.boundingBoxY,
+                                         width: face.boundingBoxWidth, height: face.boundingBoxHeight)
+            } else if let animal = album.animalClusters.lazy
+                .compactMap({ $0.animalEmbeddings.first { $0.photo?.localIdentifier == cover } })
+                .first {
+                boxes[album.id] = CGRect(x: animal.boundingBoxX, y: animal.boundingBoxY,
+                                         width: animal.boundingBoxWidth, height: animal.boundingBoxHeight)
             }
         }
-        return nil
-    }
-
-    public func fetchCoverAnimalBoundingBox(albumId: UUID) throws -> CGRect? {
-        let context = ModelContext(container)
-        let fetchDescriptor = FetchDescriptor<AlbumEntity>(predicate: #Predicate { $0.id == albumId })
-
-        guard let album = try context.fetch(fetchDescriptor).first,
-              let coverPhotoIdentifier = album.coverPhotoIdentifier else { return nil }
-
-        for cluster in album.animalClusters {
-            if let entity = cluster.animalEmbeddings.first(where: { $0.photo?.localIdentifier == coverPhotoIdentifier }) {
-                return CGRect(
-                    x: entity.boundingBoxX,
-                    y: entity.boundingBoxY,
-                    width: entity.boundingBoxWidth,
-                    height: entity.boundingBoxHeight
-                )
-            }
-        }
-        return nil
+        return boxes
     }
 
     public func updateAlbum(album: Album) throws {

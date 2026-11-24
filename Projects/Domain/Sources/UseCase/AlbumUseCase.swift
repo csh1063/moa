@@ -16,8 +16,8 @@ public protocol AlbumUseCase {
     func fetchAll() async throws -> [Album]
     func fetchAll(from: String) async throws -> [Album]
     func createDummy() async throws
-    func fetchCoverFaceBoundingBox(albumId: UUID) async throws -> CGRect?
-    func fetchCoverAnimalBoundingBox(albumId: UUID) async throws -> CGRect?
+    /// 얼굴/동물 앨범 커버 크롭 위치 — 앨범 id → Vision 정규화 좌표
+    func fetchCoverBoundingBoxes(albumIds: [UUID]) async throws -> [UUID: CGRect]
     /// 앨범 삭제 — 인물/동물은 재분석해도 다시 안 생기게 블랙리스트까지 처리한다
     func deleteAlbum(_ album: Album) async throws
 }
@@ -63,12 +63,8 @@ public final class DefaultAlbumUseCase: AlbumUseCase {
         try self.albumRepository.fetchAll(from: from)
     }
 
-    public func fetchCoverFaceBoundingBox(albumId: UUID) async throws -> CGRect? {
-        try self.albumRepository.fetchCoverFaceBoundingBox(albumId: albumId)
-    }
-
-    public func fetchCoverAnimalBoundingBox(albumId: UUID) async throws -> CGRect? {
-        try self.albumRepository.fetchCoverAnimalBoundingBox(albumId: albumId)
+    public func fetchCoverBoundingBoxes(albumIds: [UUID]) async throws -> [UUID: CGRect] {
+        try self.albumRepository.fetchCoverBoundingBoxes(albumIds: albumIds)
     }
 
     public func createDummy() async throws {

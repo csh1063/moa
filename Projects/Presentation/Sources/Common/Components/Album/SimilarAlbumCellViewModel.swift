@@ -9,7 +9,7 @@
 import Foundation
 import Domain
 
-final class SimilarAlbumCellViewModel: AlbumCellViewModel {
+struct SimilarAlbumCellViewModel: AlbumCellViewModel {
 
     var id: UUID
     var localIdentifier: String
@@ -20,9 +20,8 @@ final class SimilarAlbumCellViewModel: AlbumCellViewModel {
     var photoCount: Int
 
     var album: Album
-    var imageLoader: any ImageLoadable
 
-    init(album: Album, imageLoader: any ImageLoadable) {
+    init(album: Album) {
         self.id = album.id
         self.localIdentifier = album.coverPhotoIdentifier ?? ""
         let photoIds = album.photos.map { $0.localIdentifier }
@@ -33,6 +32,5 @@ final class SimilarAlbumCellViewModel: AlbumCellViewModel {
         self.formattedDate = ""
         self.photoCount = album.photoCount
         self.album = album
-        self.imageLoader = imageLoader
     }
 }

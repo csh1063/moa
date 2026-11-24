@@ -44,10 +44,10 @@ final class AnimalCellView: UIView {
         currentPhotoId = nil
     }
 
-    func configure(with viewModel: AnimalCellViewModel, onImageLoaded: ((Bool) -> Void)? = nil) {
+    func configure(with viewModel: AnimalCellViewModel, imageLoader: any ImageLoadable, onImageLoaded: ((Bool) -> Void)? = nil) {
         currentPhotoId = viewModel.photoId
         task = Task {
-            let image = await viewModel.loadAnimalImage()
+            let image = await imageLoader.loadCroppedImage(id: viewModel.photoId, boundingBox: viewModel.boundingBox, scale: viewModel.cropScale)
             guard !Task.isCancelled, currentPhotoId == viewModel.photoId else { return }
             imageView.image = image
             onImageLoaded?(image != nil)

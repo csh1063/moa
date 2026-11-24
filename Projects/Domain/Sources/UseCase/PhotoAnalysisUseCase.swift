@@ -9,12 +9,8 @@
 import Foundation
 
 public protocol PhotoAnalysisUseCase {
-    /// 라벨+임베딩 스트림과 주소 스트림은 동시에 돈다 — 각 스트림이 끝나는 시점에 콜백을 한 번씩 불러 관련 앨범을 바로 만들 수 있게 한다
-    func analysis(
-        onBasicScanCompleted: @escaping @Sendable () -> Void,
-        onAddressStreamCompleted: @escaping @Sendable () -> Void,
-        onLabelStreamCompleted: @escaping @Sendable () -> Void
-    ) -> AsyncThrowingStream<ProgressAnalysis, Error>
+    /// 라벨+임베딩 스트림과 주소 스트림은 동시에 돈다 — 각 단계가 끝나면 완료 이벤트를 보내 관련 앨범을 바로 만들 수 있게 한다
+    func analysis() -> AsyncThrowingStream<AnalysisEvent, Error>
     /// 분석된 사진이 하나도 없음 — 처음 쓰거나 초기화한 뒤. 개수만 세서 바로 끝난다
     func isFirstAnalysis() throws -> Bool
     /// 분석 시작 안내용 — 이번에 분석할 사진 수(영상 제외)와 예상 시간. 사진첩 전체를 훑어서 시간이 걸린다
@@ -34,12 +30,6 @@ public struct AnalysisEstimate {
 
     static func estimatedSeconds(photoCount: Int, savedSecondsPerPhoto: Double?) -> TimeInterval {
         Double(photoCount) * (savedSecondsPerPhoto ?? defaultSecondsPerPhoto)
-    }
-}
-
-extension PhotoAnalysisUseCase {
-    public func analysis() -> AsyncThrowingStream<ProgressAnalysis, Error> {
-        analysis(onBasicScanCompleted: {}, onAddressStreamCompleted: {}, onLabelStreamCompleted: {})
     }
 }
 
@@ -89,16 +79,12 @@ public final class DefaultPhotoAnalysisUseCase: PhotoAnalysisUseCase {
     }
 
     // 사진 기본 정보 저장 → 라벨+얼굴 분석과 주소 변환 동시 진행 (4:1 가중 진행률)
-    public func analysis(
-        onBasicScanCompleted: @escaping @Sendable () -> Void,
-        onAddressStreamCompleted: @escaping @Sendable () -> Void,
-        onLabelStreamCompleted: @escaping @Sendable () -> Void
-    ) -> AsyncThrowingStream<ProgressAnalysis, Error> {
+    public func analysis() -> AsyncThrowingStream<AnalysisEvent, Error> {
         AsyncThrowingStream { continuation in
             Task {
                 do {
                     try await saveAllPhotosBase()
-                    onBasicScanCompleted()
+                    continuation.yield(.basicScanCompleted)
 
                     let combiner = ProgressCombiner(labelWeight: labelWeight, addressWeight: addressWeight)
 
@@ -109,15 +95,15 @@ public final class DefaultPhotoAnalysisUseCase: PhotoAnalysisUseCase {
                                 switch progress.state {
                                 case .progress(let ratio):
                                     let combined = await combiner.updateLabel(ratio)
-                                    continuation.yield(ProgressAnalysis(photo: progress.photo, state: .progress(combined)))
+                                    continuation.yield(.progress(ProgressAnalysis(photo: progress.photo, state: .progress(combined))))
                                 case .completed:
                                     let combined = await combiner.updateLabel(1.0)
-                                    continuation.yield(ProgressAnalysis(photo: progress.photo, state: .progress(combined)))
+                                    continuation.yield(.progress(ProgressAnalysis(photo: progress.photo, state: .progress(combined))))
                                 case .unavailable(let reason):
-                                    continuation.yield(ProgressAnalysis(photo: progress.photo, state: .unavailable(reason: reason)))
+                                    continuation.yield(.progress(ProgressAnalysis(photo: progress.photo, state: .unavailable(reason: reason))))
                                 }
                             }
-                            onLabelStreamCompleted()
+                            continuation.yield(.labelCompleted)
                         }
                         group.addTask { [weak self] in
                             guard let self else { return }
@@ -127,19 +113,19 @@ public final class DefaultPhotoAnalysisUseCase: PhotoAnalysisUseCase {
                                     switch progress.state {
                                     case .progress(let ratio):
                                         let combined = await combiner.updateAddress(ratio)
-                                        continuation.yield(ProgressAnalysis(photo: progress.photo, state: .progress(combined)))
+                                        continuation.yield(.progress(ProgressAnalysis(photo: progress.photo, state: .progress(combined))))
                                     case .completed:
                                         let combined = await combiner.updateAddress(1.0)
-                                        continuation.yield(ProgressAnalysis(photo: progress.photo, state: .progress(combined)))
+                                        continuation.yield(.progress(ProgressAnalysis(photo: progress.photo, state: .progress(combined))))
                                     case .unavailable(let reason):
-                                        continuation.yield(ProgressAnalysis(photo: progress.photo, state: .unavailable(reason: reason)))
+                                        continuation.yield(.progress(ProgressAnalysis(photo: progress.photo, state: .unavailable(reason: reason))))
                                     }
                                 }
                             } catch {
                                 debugLog("⚠️ 주소 분석 실패, 무시하고 계속 진행: \(error)")
                                 _ = await combiner.updateAddress(1.0)
                             }
-                            onAddressStreamCompleted()
+                            continuation.yield(.addressCompleted)
                         }
                         try await group.waitForAll()
                     }
@@ -209,6 +195,8 @@ public final class DefaultPhotoAnalysisUseCase: PhotoAnalysisUseCase {
                         let total = koreaPhotos.count + etcPhotos.count
 
                         // 한국 주소 — 실패해도 외국 주소 조회는 이어서 시도해야 한다
+                        debugLog("⏱️ [주소] 위치 미분석 \(unanalyzedPhotos.count)장 중 한국 \(koreaPhotos.count)장 / 해외 \(etcPhotos.count)장 요청")
+                        let koreaStartedAt = Date()
                         let koreaAddress: [String: PhotoLocation]
                         do {
                             koreaAddress = try await self.geoRepository.locationToaddress(koreaPhotos)
@@ -216,6 +204,7 @@ public final class DefaultPhotoAnalysisUseCase: PhotoAnalysisUseCase {
                             debugLog("⚠️ 한국 주소 조회 실패, 무시하고 계속 진행: \(error)")
                             koreaAddress = [:]
                         }
+                        debugLog("⏱️ [주소] 한국 주소 \(koreaAddress.count)/\(koreaPhotos.count)장 받음 — \(String(format: "%.1f", Date().timeIntervalSince(koreaStartedAt)))초")
 
                         var index: Double = 0
                         for koreaPhoto in koreaPhotos {

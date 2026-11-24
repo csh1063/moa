@@ -238,8 +238,9 @@ final class DateAlbumGridViewController: BaseViewController {
 
 extension DateAlbumGridViewController {
     private func configureDataSource() {
-        let cellRegistration = UICollectionView.CellRegistration<PhotoCell, PhotoCellItemViewModel> { cell, indexPath, cellViewModel in
-            cell.configure(with: cellViewModel, index: indexPath.row)
+        let cellRegistration = UICollectionView.CellRegistration<PhotoCell, PhotoCellItemViewModel> { [weak self] cell, indexPath, cellViewModel in
+            guard let self else { return }
+            cell.configure(with: cellViewModel, index: indexPath.row, imageLoader: self.viewModel)
             cell.onImageTap = { [weak self] in
                 self?.viewModel.send(.selectItem(id: cellViewModel.localIdentifier))
             }

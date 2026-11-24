@@ -30,10 +30,13 @@ final class AlbumListViewModel: BaseViewModel {
 
     struct Output {
         let albumData: AnyPublisher<AlbumListData, Never>
+        let isLoading: AnyPublisher<Bool, Never>
     }
 
 //    @Published private var albums: [Album] = []
     @Published private var albumData: AlbumListData
+    /// 처음 한 번만 true — 이후 다시 불러올 때는 기존 목록을 그대로 보여준다
+    @Published private var isFirstLoading = true
 
     let input = PassthroughSubject<Input, Never>()
     var onAction: ((AlbumViewModelAction) -> Void)?
@@ -68,7 +71,8 @@ final class AlbumListViewModel: BaseViewModel {
     }
 
     func transform() -> Output {
-        Output(albumData: $albumData.eraseToAnyPublisher())
+        Output(albumData: $albumData.eraseToAnyPublisher(),
+               isLoading: $isFirstLoading.removeDuplicates().eraseToAnyPublisher())
     }
 
     func send(_ input: Input) {
@@ -128,6 +132,7 @@ final class AlbumListViewModel: BaseViewModel {
     }
 
     private func loadAlbumFrom() async {
+        defer { isFirstLoading = false }
         do {
             // "인물" 섹션은 얼굴+동물 두 from을 합쳐서 보여주므로, 홈 화면과 동일하게 둘 다 가져온다
             let albums: [Album]
@@ -138,13 +143,15 @@ final class AlbumListViewModel: BaseViewModel {
             } else {
                 albums = try await self.albumUseCase.fetchAll(from: self.from)
             }
-            self.buildSections(from: albums)
+            let faceIds = albums.filter { AlbumSection.faceSectionFromValues.contains($0.from) }.map(\.id)
+            let coverBoxes = (try? await self.albumUseCase.fetchCoverBoundingBoxes(albumIds: faceIds)) ?? [:]
+            self.buildSections(from: albums, coverBoxes: coverBoxes)
         } catch {
             debugLog("loadAlbumFrom 실패: \(error)")
         }
     }
 
-    private func buildSections(from albums: [Album]) {
+    private func buildSections(from albums: [Album], coverBoxes: [UUID: CGRect]) {
 
         var list = [AlbumType]()
         switch from {
@@ -154,7 +161,7 @@ final class AlbumListViewModel: BaseViewModel {
                     ($0.startDate ?? Date()) > ($1.startDate ?? Date())
                 }
                 .map {
-                    .travel(TravelAlbumCellViewModel(album: $0, imageLoader: self))
+                    .travel(TravelAlbumCellViewModel(album: $0))
                 }
 
         case "location":
@@ -165,27 +172,27 @@ final class AlbumListViewModel: BaseViewModel {
 //                }
                 .enumerated()
                 .map {
-                    .location(LocationAlbumCellViewModel(album: $1, imageLoader: self, isMost: $0 == 0))
+                    .location(LocationAlbumCellViewModel(album: $1, isMost: $0 == 0))
                 }
         case "similar":
             list = albums.filter { $0.from == "similar" }
                 .sorted { $0.photoCount > $1.photoCount }
                 .map {
-                    .similar(SimilarAlbumCellViewModel(album: $0, imageLoader: self))
+                    .similar(SimilarAlbumCellViewModel(album: $0))
                 }
         case "face":
             list = albums.filter { AlbumSection.faceSectionFromValues.contains($0.from) }
                 .sorted { $0.photoCount > $1.photoCount }
                 .map { album in
                     album.from == "animal"
-                        ? .animal(AnimalAlbumCellViewModel(album: album, imageLoader: self, imageUseCase: imageUseCase, albumUseCase: albumUseCase))
-                        : .face(FaceAlbumCellViewModel(album: album, imageLoader: self, imageUseCase: imageUseCase, albumUseCase: albumUseCase))
+                        ? .animal(AnimalAlbumCellViewModel(album: album, coverBoundingBox: coverBoxes[album.id]))
+                        : .face(FaceAlbumCellViewModel(album: album, coverBoundingBox: coverBoxes[album.id]))
                 }
         case "library":
             list = albums.filter { $0.from == "library" }
                 .sorted { $0.createdAt > $1.createdAt }
                 .map {
-                    .category(CategoryAlbumCellViewModel(album: $0, imageLoader: self))
+                    .category(CategoryAlbumCellViewModel(album: $0))
                 }
         default: list = []
         }

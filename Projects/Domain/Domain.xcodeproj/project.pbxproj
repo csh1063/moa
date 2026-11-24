@@ -77,6 +77,7 @@
 		F34EBE9576F8CB9E40296EE2 /* PhotoCheckUseCase.swift in Sources */ = {isa = PBXBuildFile; fileRef = EE635D5CCFBD1A9AFFA8FAE6 /* PhotoCheckUseCase.swift */; };
 		F9EC8AD9C1AA297E0CBB0257 /* AnimalEmbedding.swift in Sources */ = {isa = PBXBuildFile; fileRef = 96B4A983E5D6D2C19D2C1FE9 /* AnimalEmbedding.swift */; };
 		FD08AFA98171E3BA250B86F4 /* AutoAlbumUseCase.swift in Sources */ = {isa = PBXBuildFile; fileRef = 58A5920CFCFF37D613BE5F82 /* AutoAlbumUseCase.swift */; };
+		FD5AD1A6D4C30382936A623F /* AnalysisEvent.swift in Sources */ = {isa = PBXBuildFile; fileRef = 56F9FD9E50FBD1DA14CC8D23 /* AnalysisEvent.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -139,6 +140,7 @@
 		3C4506CAFECDB17EE138CDBC /* PhotoTestUseCase.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhotoTestUseCase.swift; sourceTree = "<group>"; };
 		4A35D1C937A9F82B18794E3D /* PhotoRepositoryError.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhotoRepositoryError.swift; sourceTree = "<group>"; };
 		4B816BEA316AA1D84BAF3731 /* PhotoLocationSnapshot.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhotoLocationSnapshot.swift; sourceTree = "<group>"; };
+		56F9FD9E50FBD1DA14CC8D23 /* AnalysisEvent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AnalysisEvent.swift; sourceTree = "<group>"; };
 		58A5920CFCFF37D613BE5F82 /* AutoAlbumUseCase.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AutoAlbumUseCase.swift; sourceTree = "<group>"; };
 		5E34550D276D44CCF2FD6C50 /* DebugLog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DebugLog.swift; sourceTree = "<group>"; };
 		5FF4A18168F8A507A25B0229 /* AlbumDetailUseCase.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AlbumDetailUseCase.swift; sourceTree = "<group>"; };
@@ -340,6 +342,7 @@
 				2128D078372FA40317ABAE86 /* AlbumMergeCandidate.swift */,
 				2F019754B300A8A9CAC5FBF9 /* AlbumRepositoryError.swift */,
 				13B370540F74BEBD1B93B8B0 /* AlbumRule.swift */,
+				56F9FD9E50FBD1DA14CC8D23 /* AnalysisEvent.swift */,
 				96B4A983E5D6D2C19D2C1FE9 /* AnimalEmbedding.swift */,
 				7307C5233DB3BD7CBA3ACC5E /* AppVersionPolicy.swift */,
 				E660B9B80B847A8A4025B4BE /* AppVersionStatus.swift */,
@@ -483,6 +486,7 @@
 				1911BA76171FCE7D8C87C20C /* AlbumMergeCandidate.swift in Sources */,
 				9971C69879CDBB150B3EE196 /* AlbumRepositoryError.swift in Sources */,
 				9BEC08FD45D080F55F380CFE /* AlbumRule.swift in Sources */,
+				FD5AD1A6D4C30382936A623F /* AnalysisEvent.swift in Sources */,
 				F9EC8AD9C1AA297E0CBB0257 /* AnimalEmbedding.swift in Sources */,
 				A44330D9A212E412BAD3ED0E /* AppVersionPolicy.swift in Sources */,
 				88F390F8BA6E89C7F949BA48 /* AppVersionStatus.swift in Sources */,
@@ -627,6 +631,7 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				MTL_ENABLE_DEBUG_INFO = NO;
+				OTHER_SWIFT_FLAGS = "$(inherited) -Xcc -DACCELERATE_NEW_LAPACK";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				VALIDATE_PRODUCT = YES;
 			};
@@ -744,6 +749,7 @@
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				MTL_ENABLE_DEBUG_INFO = YES;
 				ONLY_ACTIVE_ARCH = YES;
+				OTHER_SWIFT_FLAGS = "$(inherited) -Xcc -DACCELERATE_NEW_LAPACK";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 			};
 			name = Debug;

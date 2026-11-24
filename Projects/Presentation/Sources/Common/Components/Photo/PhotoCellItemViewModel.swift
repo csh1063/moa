@@ -20,12 +20,10 @@ struct PhotoCellItemViewModel: Hashable {
     let isVideo: Bool
 
 //    let photo: PhotoInAlbum
-    private let imageLoader: any ImageLoadable
 
-    init(localIdentifier: String, imageLoader: any ImageLoadable, isUnanalysis: Bool = false, isVideo: Bool = false) {
+    init(localIdentifier: String, isUnanalysis: Bool = false, isVideo: Bool = false) {
         self.localIdentifier = localIdentifier
         self.formattedDate = ""
-        self.imageLoader = imageLoader
         self.isUnanalysis = isUnanalysis
         self.isVideo = isVideo
     }
@@ -35,14 +33,6 @@ struct PhotoCellItemViewModel: Hashable {
 //        self.photo = photo
 //        self.imageLoader = imageLoader
 //    }
-
-    func loadImage(size: CGSize) async -> UIImage? {
-        await imageLoader.loadImage(id: localIdentifier, size: size)
-    }
-
-    func loadImageProgressive(size: CGSize, onImage: @escaping (UIImage?, Bool) -> Void) {
-        imageLoader.loadImageProgressive(id: localIdentifier, size: size, onImage: onImage)
-    }
 
     static func == (lhs: PhotoCellItemViewModel, rhs: PhotoCellItemViewModel) -> Bool {
         lhs.localIdentifier == rhs.localIdentifier

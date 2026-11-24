@@ -114,7 +114,7 @@ final class FaceAlbumCell: UICollectionViewCell {
 
     // MARK: - Configure
 
-    func configure(with viewModel: FaceAlbumCellViewModel) {
+    func configure(with viewModel: FaceAlbumCellViewModel, imageLoader: any ImageLoadable) {
         currentIdentifier = viewModel.localIdentifier
         countBadge.text   = viewModel.photoCount.formatted()
 
@@ -132,7 +132,7 @@ final class FaceAlbumCell: UICollectionViewCell {
             ? Theme.primary.cgColor
             : Theme.strokeSoft.cgColor
 
-        faceCellView.configure(with: viewModel.faceCellViewModel) { [weak self] loaded in
+        faceCellView.configure(with: viewModel.faceCellViewModel, imageLoader: imageLoader) { [weak self] loaded in
             guard let self, self.currentIdentifier == viewModel.localIdentifier else { return }
             self.placeholderIcon.isHidden = loaded
         }

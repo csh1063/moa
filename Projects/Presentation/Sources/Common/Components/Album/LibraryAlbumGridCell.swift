@@ -118,7 +118,7 @@ final class LibraryAlbumGridCell: UICollectionViewCell {
 
     // MARK: - Configure
 
-    func configure(with viewModel: CategoryAlbumCellViewModel) {
+    func configure(with viewModel: CategoryAlbumCellViewModel, imageLoader: any ImageLoadable) {
         currentIdentifier = viewModel.localIdentifier
         nameLabel.text = viewModel.displayName
         countLabel.text = String(localized: "사진 \(viewModel.photoCount.formatted())장", bundle: .module)
@@ -126,7 +126,7 @@ final class LibraryAlbumGridCell: UICollectionViewCell {
         photoView.image = nil
 
         let size = CGSize(width: 300, height: 400)
-        viewModel.loadImageProgressive(size: size) { [weak self] image, _ in
+        imageLoader.loadImageProgressive(id: viewModel.localIdentifier, size: size) { [weak self] image, _ in
             guard let self, self.currentIdentifier == viewModel.localIdentifier else { return }
             self.photoView.image = image
             self.placeholderIcon.isHidden = image != nil

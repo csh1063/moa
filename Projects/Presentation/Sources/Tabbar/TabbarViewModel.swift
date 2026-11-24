@@ -388,19 +388,37 @@ public final class TabbarViewModel: BaseViewModel {
         let (addressTrackDone, addressTrackDoneContinuation) = AsyncStream<Void>.makeStream()
 
         do {
-            for try await progress in analysisUseCase.analysis(
-                onBasicScanCompleted: { [weak self] in
+            // 진행률과 단계 완료 신호가 보낸 순서대로 메인에서 처리된다 — 아래 Task 변수들도 메인에서만 쓰고 읽는다
+            for try await event in analysisUseCase.analysis() {
+                switch event {
+                case .progress(let progress):
+                    switch progress.state {
+                    case .progress(let ratio):
+                        self.streamProgress = max(self.streamProgress, ratio)
+                        // 주소/얼굴/동물도 이 스트림 안에서 같이 진행되므로 같이 올린다 — 얼굴/동물은 추출분 절반까지만
+                        self.addressProgress = max(self.addressProgress, ratio)
+                        self.faceProgress = max(self.faceProgress, ratio * 0.5)
+                        self.animalProgress = max(self.animalProgress, ratio * 0.5)
+                        self.recomputePhotoProgress()
+                        self.recomputeAlbumProgress()
+                    case .completed:
+                        self.streamProgress = 1
+                        self.recomputePhotoProgress()
+                    case .unavailable:
+                        break
+                    }
+
+                case .basicScanCompleted:
                     debugLog("⏱️ [분석] 기본 스캔 완료 — 누적 \(String(format: "%.1f", Date().timeIntervalSince(startedAt)))초")
                     debugLog("⏱️ [분석] 지오코딩+라벨 스트림 시작 — 누적 \(String(format: "%.1f", Date().timeIntervalSince(startedAt)))초")
                     // 동기 SwiftData 루프라 메인에서 돌면 UI가 멈춘다 — 메인 밖에서 돌리고 상태 갱신만 메인에서
                     basicScanTask = Task.detached(priority: .userInitiated) {
                         let stepStartedAt = Date()
                         debugLog("⏱️ [분석] 날짜 앨범 생성 시작 — 누적 \(String(format: "%.1f", Date().timeIntervalSince(startedAt)))초")
-                        try? await self?.autoAlbumUseCase.createDateAlbumsEarly()
+                        try? await self.autoAlbumUseCase.createDateAlbumsEarly()
                         // 영상은 라벨/좌표가 필요 없어 날짜 앨범과 같이 처리
-                        try? await self?.autoAlbumUseCase.createVideoAlbumEarly()
+                        try? await self.autoAlbumUseCase.createVideoAlbumEarly()
                         await MainActor.run {
-                            guard let self else { return }
                             self.dateProgress = 1
                             self.recomputePhotoProgress()
                             self.dateAlbumProgress = 1
@@ -408,21 +426,17 @@ public final class TabbarViewModel: BaseViewModel {
                         }
                         debugLog("⏱️ [분석] 날짜 앨범 생성 완료 — 구간 \(String(format: "%.1f", Date().timeIntervalSince(stepStartedAt)))초, 누적 \(String(format: "%.1f", Date().timeIntervalSince(startedAt)))초")
                     }
-                },
-                onAddressStreamCompleted: { [weak self] in
+
+                case .addressCompleted:
                     debugLog("⏱️ [분석] 주소(지오코딩) 스트림 완료 — 누적 \(String(format: "%.1f", Date().timeIntervalSince(startedAt)))초")
+                    self.addressProgress = 1
+                    self.recomputePhotoProgress()
                     addressTrackTask = Task.detached(priority: .userInitiated) {
-                        await MainActor.run {
-                            guard let self else { return }
-                            self.addressProgress = 1
-                            self.recomputePhotoProgress()
-                        }
                         let stepStartedAt = Date()
                         debugLog("⏱️ [분석] 여행+지역 앨범 생성 시작 — 누적 \(String(format: "%.1f", Date().timeIntervalSince(startedAt)))초")
                         // 여행 + 지역까지 처리
-                        try? await self?.autoAlbumUseCase.createTravelAlbumsEarly()
+                        try? await self.autoAlbumUseCase.createTravelAlbumsEarly()
                         await MainActor.run {
-                            guard let self else { return }
                             self.travelProgress = 1
                             self.regionProgress = 1
                             self.recomputeAlbumProgress()
@@ -430,16 +444,15 @@ public final class TabbarViewModel: BaseViewModel {
                         addressTrackDoneContinuation.finish()
                         debugLog("⏱️ [분석] 여행+지역 앨범 생성 완료 — 구간 \(String(format: "%.1f", Date().timeIntervalSince(stepStartedAt)))초, 누적 \(String(format: "%.1f", Date().timeIntervalSince(startedAt)))초")
                     }
-                },
-                onLabelStreamCompleted: { [weak self] in
+
+                case .labelCompleted:
                     debugLog("⏱️ [분석] 라벨+임베딩 스트림 완료 — 누적 \(String(format: "%.1f", Date().timeIntervalSince(startedAt)))초")
                     labelTrackTask = Task.detached(priority: .userInitiated) {
                         let stepStartedAt = Date()
                         debugLog("⏱️ [분석] 얼굴/동물 앨범 생성 시작 — 누적 \(String(format: "%.1f", Date().timeIntervalSince(startedAt)))초")
                         // 얼굴(0~0.5)/동물(0.5~1) 진행률을 나눠서, 추출 단계에서 채운 절반 뒤로 이어 채운다
-                        try? await self?.autoAlbumUseCase.createPersonAndSimilarAlbums { ratio in
+                        try? await self.autoAlbumUseCase.createPersonAndSimilarAlbums { ratio in
                             Task { @MainActor in
-                                guard let self else { return }
                                 if ratio <= 0.5 {
                                     self.faceProgress = max(self.faceProgress, 0.5 + ratio)
                                 } else {
@@ -451,7 +464,6 @@ public final class TabbarViewModel: BaseViewModel {
                         }
                         // 여행자 연결까지 끝난 뒤 리턴된다
                         await MainActor.run {
-                            guard let self else { return }
                             self.faceProgress = 1
                             self.animalProgress = 1
                             self.travelerLinkProgress = 1
@@ -463,9 +475,8 @@ public final class TabbarViewModel: BaseViewModel {
                         for await _ in addressTrackDone {}
 
                         debugLog("⏱️ [분석] 카테고리 앨범 생성 시작 — 누적 \(String(format: "%.1f", Date().timeIntervalSince(startedAt)))초")
-                        try? await self?.autoAlbumUseCase.createCategoryAlbumsEarly()
+                        try? await self.autoAlbumUseCase.createCategoryAlbumsEarly()
                         await MainActor.run {
-                            guard let self else { return }
                             self.categoryProgress = 1
                             self.recomputeAlbumProgress()
                         }
@@ -473,15 +484,13 @@ public final class TabbarViewModel: BaseViewModel {
 
                         // 중복 사진 탐지 — 앨범 저장까지 같이 끝나서 끝나면 중복앨범저장 몫도 같이 올린다
                         debugLog("⏱️ [분석] 중복 사진 탐지 시작 — 누적 \(String(format: "%.1f", Date().timeIntervalSince(startedAt)))초")
-                        try? await self?.autoAlbumUseCase.detectDuplicatePhotos { ratio in
+                        try? await self.autoAlbumUseCase.detectDuplicatePhotos { ratio in
                             Task { @MainActor in
-                                guard let self else { return }
                                 self.dupDetectProgress = max(self.dupDetectProgress, ratio)
                                 self.recomputePhotoProgress()
                             }
                         }
                         await MainActor.run {
-                            guard let self else { return }
                             self.dupDetectProgress = 1
                             self.dupSaveProgress = 1
                             self.recomputePhotoProgress()
@@ -489,22 +498,6 @@ public final class TabbarViewModel: BaseViewModel {
                         }
                         debugLog("⏱️ [분석] 라벨 트랙(카테고리/얼굴/동물/중복탐지) 전체 완료 — 구간 \(String(format: "%.1f", Date().timeIntervalSince(stepStartedAt)))초, 누적 \(String(format: "%.1f", Date().timeIntervalSince(startedAt)))초")
                     }
-                }
-            ) {
-                switch progress.state {
-                case .progress(let ratio):
-                    self.streamProgress = max(self.streamProgress, ratio)
-                    // 주소/얼굴/동물도 이 스트림 안에서 같이 진행되므로 같이 올린다 — 얼굴/동물은 추출분 절반까지만
-                    self.addressProgress = max(self.addressProgress, ratio)
-                    self.faceProgress = max(self.faceProgress, ratio * 0.5)
-                    self.animalProgress = max(self.animalProgress, ratio * 0.5)
-                    self.recomputePhotoProgress()
-                    self.recomputeAlbumProgress()
-                case .completed:
-                    self.streamProgress = 1
-                    self.recomputePhotoProgress()
-                case .unavailable:
-                    break
                 }
             }
             self.streamProgress = 1

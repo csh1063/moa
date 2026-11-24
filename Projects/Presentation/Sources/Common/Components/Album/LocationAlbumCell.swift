@@ -94,7 +94,7 @@ final class LocationAlbumCell: UICollectionViewCell {
 
     // MARK: - Configure
 
-    func configure(with viewModel: LocationAlbumCellViewModel, style: AddressCellStyle) {
+    func configure(with viewModel: LocationAlbumCellViewModel, style: AddressCellStyle, imageLoader: any ImageLoadable) {
 
         assetIdentifier = viewModel.localIdentifier
         // 재사용 시 이전 subview 제거
@@ -126,7 +126,7 @@ final class LocationAlbumCell: UICollectionViewCell {
         }
 
         let size = CGSize(width: 88, height: 88)
-        viewModel.loadImageProgressive(size: size) { [weak self] image, _ in
+        imageLoader.loadImageProgressive(id: viewModel.localIdentifier, size: size) { [weak self] image, _ in
             guard let self, self.assetIdentifier == viewModel.localIdentifier else { return }
             self.thumbImageView.image = image
         }

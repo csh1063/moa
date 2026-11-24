@@ -139,14 +139,14 @@ final class TravelAlbumCell: UICollectionViewCell {
 
     // MARK: - Configure
 
-    func configure(with viewModel: TravelAlbumCellViewModel) {
+    func configure(with viewModel: TravelAlbumCellViewModel, imageLoader: any ImageLoadable) {
         assetIdentifier = viewModel.localIdentifier
         nameLabel.text = viewModel.displayName
         dateLabel.text = viewModel.dateRangeText
         countLabel.text = String(localized: "\(viewModel.photoCount.formatted())장", bundle: .module)
 
         let size = CGSize(width: 400, height: 400)
-        viewModel.loadImageProgressive(size: size) { [weak self] image, _ in
+        imageLoader.loadImageProgressive(id: viewModel.localIdentifier, size: size) { [weak self] image, _ in
             guard let self, self.assetIdentifier == viewModel.localIdentifier else { return }
             self.thumbImageView.image = image
             self.placeholderIcon.isHidden = image != nil

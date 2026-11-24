@@ -56,11 +56,16 @@ public final class DefaultPhotoAnalysisRepository: PhotoAnalysisRepository {
         return AsyncThrowingStream { continuation in
             let task = Task {
                 do {
+                    let startedAt = Date()
                     let allAssets = try await libraryService.getPhotoList().photos
+                    debugLog("⏱️ [라벨] 사진첩 목록 \(allAssets.count)장 — \(String(format: "%.1f", Date().timeIntervalSince(startedAt)))초")
+                    // 배열 contains는 사진첩×분석된 사진 수만큼 비교해서 수만 장이면 수십 초 걸린다 — Set으로 한 번에 찾는다
+                    let excluded = Set(excludingIds)
                     // 영상은 라벨/얼굴/동물 인식 대상이 아니다
                     let photos = allAssets.filter {
-                        !excludingIds.contains($0.asset.localIdentifier) && $0.asset.mediaType != .video
+                        !excluded.contains($0.asset.localIdentifier) && $0.asset.mediaType != .video
                     }
+                    debugLog("⏱️ [라벨] 분석 대상 \(photos.count)장 추림 — \(String(format: "%.1f", Date().timeIntervalSince(startedAt)))초")
 
                     let total = photos.count
                     var completed = 0

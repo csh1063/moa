@@ -17,8 +17,10 @@ final class TravelerManagementSheet: UIViewController {
 
     private var travelers: [Album]
     private var others: [Album]
-    private let imageUseCase: PhotoImageUseCase
+    private let imageLoader: PhotoImageLoader
     private let albumUseCase: AlbumUseCase
+    /// 얼굴/동물 커버 크롭 위치 — 시트가 뜰 때 한 번에 조회한다(nil이면 아직 조회 중)
+    private var coverBoxes: [UUID: CGRect]?
     private let detailUseCase: AlbumDetailUseCase
 
     var onConfirm: (([UUID]) -> Void)?
@@ -87,7 +89,7 @@ final class TravelerManagementSheet: UIViewController {
     init(travelers: [Album], others: [Album], imageUseCase: PhotoImageUseCase, albumUseCase: AlbumUseCase, detailUseCase: AlbumDetailUseCase) {
         self.travelers = travelers
         self.others = others
-        self.imageUseCase = imageUseCase
+        self.imageLoader = PhotoImageLoader(imageUseCase: imageUseCase)
         self.albumUseCase = albumUseCase
         self.detailUseCase = detailUseCase
         super.init(nibName: nil, bundle: nil)
@@ -103,6 +105,16 @@ final class TravelerManagementSheet: UIViewController {
         super.viewDidLoad()
         view.backgroundColor = Theme.surface
         setupLayout()
+        loadCoverBoxes()
+    }
+
+    private func loadCoverBoxes() {
+        let albumIds = (travelers + others).map(\.id)
+        Task { [weak self] in
+            guard let self else { return }
+            self.coverBoxes = (try? await self.albumUseCase.fetchCoverBoundingBoxes(albumIds: albumIds)) ?? [:]
+            self.collectionView.reloadData()
+        }
     }
 
     // MARK: - Setup
@@ -230,8 +242,8 @@ extension TravelerManagementSheet: UICollectionViewDataSource {
             with: person,
             name: person.displayName,
             isRenamed: person.isRenamed,
-            imageUseCase: imageUseCase,
-            albumUseCase: albumUseCase
+            coverBoundingBox: coverBoxes?[person.id],
+            imageLoader: coverBoxes == nil ? nil : imageLoader
         )
 
         cell.onTapPhoto = { [weak self] in
@@ -341,27 +353,19 @@ private final class TravelerManagementCell: UICollectionViewCell {
         onTapRename = nil
     }
 
-    func configure(with person: Album, name: String, isRenamed: Bool, imageUseCase: PhotoImageUseCase, albumUseCase: AlbumUseCase) {
+    /// imageLoader가 nil이면 커버 위치를 아직 못 받은 상태라 이미지는 건너뛴다(원본 → 크롭으로 깜빡이지 않게)
+    func configure(with person: Album, name: String, isRenamed: Bool, coverBoundingBox: CGRect?, imageLoader: (any ImageLoadable)?) {
         let isAnimal = person.from == "animal"
         faceCellView.isHidden = isAnimal
         animalCellView.isHidden = !isAnimal
 
-        if isAnimal {
-            let viewModel = AnimalCellViewModel(
-                albumId: person.id,
-                photoId: person.coverPhotoIdentifier ?? "",
-                imageUseCase: imageUseCase,
-                albumUseCase: albumUseCase
-            )
-            animalCellView.configure(with: viewModel)
-        } else {
-            let viewModel = FaceCellViewModel(
-                albumId: person.id,
-                photoId: person.coverPhotoIdentifier ?? "",
-                imageUseCase: imageUseCase,
-                albumUseCase: albumUseCase
-            )
-            faceCellView.configure(with: viewModel)
+        if let imageLoader {
+            let photoId = person.coverPhotoIdentifier ?? ""
+            if isAnimal {
+                animalCellView.configure(with: AnimalCellViewModel(photoId: photoId, boundingBox: coverBoundingBox), imageLoader: imageLoader)
+            } else {
+                faceCellView.configure(with: FaceCellViewModel(photoId: photoId, boundingBox: coverBoundingBox), imageLoader: imageLoader)
+            }
         }
 
         nameLabel.text = isRenamed ? name : String(localized: "미정", bundle: .module)

@@ -140,7 +140,7 @@ final class CoverPhotoPreviewViewController: UIViewController {
     }
 
     private func loadPreviewCard() {
-        let loader = CoverPreviewImageLoader(imageUseCase: imageUseCase)
+        let loader = PhotoImageLoader(imageUseCase: imageUseCase)
 
         if album.from == "travel" {
             var previewAlbum = album
@@ -156,7 +156,7 @@ final class CoverPhotoPreviewViewController: UIViewController {
                 make.width.equalTo(260)
                 make.height.equalTo(190)
             }
-            cell.configure(with: TravelAlbumCellViewModel(album: previewAlbum, imageLoader: loader))
+            cell.configure(with: TravelAlbumCellViewModel(album: previewAlbum), imageLoader: loader)
         } else {
             let circle = CoverCirclePreviewView(isAnimal: album.from == "animal")
             previewContainer.addSubview(circle)
@@ -231,51 +231,6 @@ final class CoverPhotoPreviewViewController: UIViewController {
         } completion: { _ in
             completion()
         }
-    }
-}
-
-// MARK: - Image Loader
-
-private struct CoverPreviewImageLoader: ImageLoadable {
-    let imageUseCase: PhotoImageUseCase
-
-    func loadImage(id: String, size: CGSize) async -> UIImage? {
-        guard let cgImage: CGImage = try? await imageUseCase.loadImage(id: id, type: .specialSize(size)).cgImage else { return nil }
-        return UIImage(cgImage: cgImage)
-    }
-
-    /// 얼굴/동물 크롭 — 크롭 후 해상도가 낮아지지 않게 원본은 넉넉한 고정 크기로 불러온다
-    func loadCroppedImage(id: String, boundingBox: CGRect?, scale: CGFloat) async -> UIImage? {
-        let sourceLoadSize = CGSize(width: 1024, height: 1024)
-        guard let cgImage: CGImage = try? await imageUseCase.loadImage(id: id, type: .specialSize(sourceLoadSize)).cgImage else { return nil }
-        guard let boundingBox, let cropped = crop(cgImage, to: boundingBox, scale: scale) else {
-            return UIImage(cgImage: cgImage)
-        }
-        return UIImage(cgImage: cropped)
-    }
-
-    /// boundingBox는 Vision 정규화 좌표(원점 좌하단, 0~1) 기준
-    private func crop(_ image: CGImage, to boundingBox: CGRect, scale: CGFloat) -> CGImage? {
-        let width = CGFloat(image.width)
-        let height = CGFloat(image.height)
-
-        let expandedWidth = boundingBox.width * scale
-        let expandedHeight = boundingBox.height * scale
-        let expandedX = boundingBox.minX - (expandedWidth - boundingBox.width) / 2
-        let expandedY = boundingBox.minY - (expandedHeight - boundingBox.height) / 2
-
-        let clampedX = max(0, expandedX)
-        let clampedY = max(0, expandedY)
-        let clampedWidth = min(expandedWidth, 1.0 - clampedX)
-        let clampedHeight = min(expandedHeight, 1.0 - clampedY)
-
-        let rect = CGRect(
-            x: clampedX * width,
-            y: (1.0 - clampedY - clampedHeight) * height,
-            width: clampedWidth * width,
-            height: clampedHeight * height
-        )
-        return image.cropping(to: rect)
     }
 }
 

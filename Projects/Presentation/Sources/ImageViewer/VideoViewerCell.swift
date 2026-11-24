@@ -231,7 +231,7 @@ final class VideoViewerCell: UICollectionViewCell {
         self.player = player
         playerLayer.player = player
 
-        let durationSeconds = CMTimeGetSeconds(playerItem.asset.duration)
+        let durationSeconds = CMTimeGetSeconds(playerItem.duration)
         if durationSeconds.isFinite && durationSeconds > 0 {
             durationLabel.text = Self.formatTime(durationSeconds)
             progressSlider.maximumValue = Float(durationSeconds)

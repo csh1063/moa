@@ -18,18 +18,16 @@ struct TravelAlbumCellViewModel: AlbumCellViewModel {
     var photoCount: Int
 
     var album: Album
-    var imageLoader: any ImageLoadable
 
     let dateRangeText: String
 
-    init(album: Album, imageLoader: any ImageLoadable) {
+    init(album: Album) {
         self.id = album.id
         self.localIdentifier = album.coverPhotoIdentifier ?? ""
         self.displayName = album.displayName.replacingOccurrences(of: "_", with: " ")
         self.formattedDate = ""
         self.photoCount = album.photoCount
         self.album = album
-        self.imageLoader = imageLoader
 
         let formatter = DateIntervalFormatter()
         formatter.locale = Locale(identifier: "ko")

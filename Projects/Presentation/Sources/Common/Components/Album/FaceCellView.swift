@@ -44,10 +44,10 @@ final class FaceCellView: UIView {
         currentPhotoId = nil
     }
 
-    func configure(with viewModel: FaceCellViewModel, onImageLoaded: ((Bool) -> Void)? = nil) {
+    func configure(with viewModel: FaceCellViewModel, imageLoader: any ImageLoadable, onImageLoaded: ((Bool) -> Void)? = nil) {
         currentPhotoId = viewModel.photoId
         task = Task {
-            let image = await viewModel.loadFaceImage()
+            let image = await imageLoader.loadCroppedImage(id: viewModel.photoId, boundingBox: viewModel.boundingBox, scale: viewModel.cropScale)
             guard !Task.isCancelled, currentPhotoId == viewModel.photoId else { return }
             imageView.image = image
             onImageLoaded?(image != nil)

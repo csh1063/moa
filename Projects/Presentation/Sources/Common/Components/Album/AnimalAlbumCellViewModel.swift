@@ -19,27 +19,24 @@ struct AnimalAlbumCellViewModel: AlbumCellViewModel {
     var photoCount: Int
 
     var album: Album
-    var imageLoader: any ImageLoadable
-    let imageUseCase: PhotoImageUseCase
-    let albumUseCase: AlbumUseCase
+    /// 커버 사진 안의 동물 위치 — 화면 뷰모델이 셀 목록을 만들 때 일괄 조회해서 넣어준다
+    let coverBoundingBox: CGRect?
 
     let isNamed: Bool
 
-    init(album: Album, imageLoader: any ImageLoadable, imageUseCase: PhotoImageUseCase, albumUseCase: AlbumUseCase) {
+    init(album: Album, coverBoundingBox: CGRect?) {
         self.id = album.id
         self.localIdentifier = album.coverPhotoIdentifier ?? ""
         self.displayName = album.displayName.replacingOccurrences(of: "_", with: " ")
         self.formattedDate = ""
         self.photoCount = album.photoCount
         self.album = album
-        self.imageLoader = imageLoader
-        self.imageUseCase = imageUseCase
-        self.albumUseCase = albumUseCase
+        self.coverBoundingBox = coverBoundingBox
 
         self.isNamed = album.isRenamed
     }
 
     var animalCellViewModel: AnimalCellViewModel {
-        AnimalCellViewModel(albumId: album.id, photoId: localIdentifier, imageUseCase: imageUseCase, albumUseCase: albumUseCase)
+        AnimalCellViewModel(photoId: localIdentifier, boundingBox: coverBoundingBox)
     }
 }

@@ -26,8 +26,8 @@ public protocol AlbumDataRepository {
     func fetchFaceBoundingBoxes(clusterId: String) throws -> [String: CGRect]
     /// 대표 사진 후보 미리보기용 — fetchFaceBoundingBoxes와 같은 개념을 동물 앨범에 적용
     func fetchAnimalBoundingBoxes(clusterId: String) throws -> [String: CGRect]
-    func fetchCoverFaceBoundingBox(albumId: UUID) throws -> CGRect?
-    func fetchCoverAnimalBoundingBox(albumId: UUID) throws -> CGRect?
+    /// 앨범 커버 사진 안의 얼굴/동물 위치 — 셀 목록을 만들 때 여러 앨범을 한 번에 조회한다(위치 못 찾은 앨범은 빠짐)
+    func fetchCoverBoundingBoxes(albumIds: [UUID]) throws -> [UUID: CGRect]
     func updateAlbum(album: Album) throws
     func updateAlbumName(new name: String, id: UUID) throws
     /// 사용자가 앨범 대표(커버) 사진을 직접 고른 경우 저장

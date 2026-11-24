@@ -77,7 +77,7 @@ final class TravelPhotoGridView: UIView {
     private func configureDataSource() {
         let cellRegistration = UICollectionView.CellRegistration<PhotoCell, PhotoCellItemViewModel> { [weak self] cell, indexPath, cellViewModel in
             guard let self else { return }
-            cell.configure(with: cellViewModel, index: indexPath.row)
+            cell.configure(with: cellViewModel, index: indexPath.row, imageLoader: viewModel)
             cell.setSelectionMode(true)
             cell.setSelected(viewModel.selectedIds.contains(cellViewModel.localIdentifier))
             // 선택은 didSelect/didDeselect에서 처리하고, 이건 뷰어만 띄운다
@@ -96,7 +96,7 @@ final class TravelPhotoGridView: UIView {
 
     private func applySnapshot() {
         let items = viewModel.photos.map {
-            PhotoCellItemViewModel(localIdentifier: $0.localIdentifier, imageLoader: viewModel, isVideo: $0.isVideo)
+            PhotoCellItemViewModel(localIdentifier: $0.localIdentifier, isVideo: $0.isVideo)
         }
         var snapshot = NSDiffableDataSourceSnapshot<Int, PhotoCellItemViewModel>()
         snapshot.appendSections([0])
