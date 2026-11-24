@@ -643,9 +643,18 @@ public final class AlbumDetailViewModel: BaseViewModel {
         guard let album else { return }
         isLoading = true
         Task {
-            try await detailUseCase.deleteAlbum(album)
-            isLoading = false
-            onAction?(.pop)
+            do {
+                try await detailUseCase.deleteAlbum(album)
+                isLoading = false
+                onAction?(.pop)
+            } catch {
+                isLoading = false
+                showAlert(
+                    title: String(localized: "앨범 삭제 실패", bundle: .module),
+                    message: String(localized: "앨범을 삭제하지 못했어요. 다시 시도해주세요", bundle: .module),
+                    buttons: [AlertButtonConfig(title: String(localized: "확인", bundle: .module), style: .default, action: {})]
+                )
+            }
         }
     }
 

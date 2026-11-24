@@ -105,22 +105,24 @@ final class ImageViewerViewModel: BaseViewModel {
             return
         }
 
+        // Task가 self를 잡지 않게 필요한 것만 꺼내둔다 — 뷰어를 닫으면 로딩 중이어도 뷰모델이 바로 해제된다
+        let imageUseCase = imageUseCase
+        let imageCache = imageCache
         Task {
-            await imageUseCase.loadImageProgressive(id: id, size: size) { [weak self] (data: ImageData<CGImage>, _) in
-                guard let self else { return }
+            await imageUseCase.loadImageProgressive(id: id, size: size) { (data: ImageData<CGImage>, _) in
                 let image = data.cgImage.map { UIImage(cgImage: $0) }
                 Task { @MainActor in
                     // 고화질이 먼저 왔으면 저화질로 덮지 않는다
-                    guard self.imageCache.object(forKey: id as NSString) == nil else { return }
+                    guard imageCache.object(forKey: id as NSString) == nil else { return }
                     onImage(image, false)
                 }
             }
 
             do {
-                guard let cgImage: CGImage = try await self.imageUseCase.loadImage(id: id, type: .maxSize).cgImage else { return }
+                guard let cgImage: CGImage = try await imageUseCase.loadImage(id: id, type: .maxSize).cgImage else { return }
                 let image = UIImage(cgImage: cgImage)
                 await MainActor.run {
-                    self.imageCache.setObject(image, forKey: id as NSString)
+                    imageCache.setObject(image, forKey: id as NSString)
                     onImage(image, true)
                 }
             } catch {

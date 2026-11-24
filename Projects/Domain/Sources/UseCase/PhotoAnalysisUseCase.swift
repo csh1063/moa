@@ -89,8 +89,8 @@ public final class DefaultPhotoAnalysisUseCase: PhotoAnalysisUseCase {
                     let combiner = ProgressCombiner(labelWeight: labelWeight, addressWeight: addressWeight)
 
                     try await withThrowingTaskGroup(of: Void.self) { group in
-                        group.addTask { [weak self] in
-                            guard let self else { return }
+                        group.addTask { //[weak self] in
+//                            guard let self else { return }
                             for try await progress in self.labelAndFaceStream() {
                                 switch progress.state {
                                 case .progress(let ratio):
@@ -105,8 +105,8 @@ public final class DefaultPhotoAnalysisUseCase: PhotoAnalysisUseCase {
                             }
                             continuation.yield(.labelCompleted)
                         }
-                        group.addTask { [weak self] in
-                            guard let self else { return }
+                        group.addTask {// [weak self] in
+//                            guard let self else { return }
                             // 주소 분석이 실패해도 라벨 분석과 앨범 생성은 계속돼야 해서 여기서 삼킨다
                             do {
                                 for try await progress in self.addressStream() {

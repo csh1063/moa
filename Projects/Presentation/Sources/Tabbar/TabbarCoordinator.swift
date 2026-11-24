@@ -184,7 +184,7 @@ final class TabbarCoordinator: BaseCoordinator {
         AnalysisProgressManager.shared.hide(delay: 0)
 
         // 위젯이 거의 사라질 즈음 배지가 같은 방향에서 들어와야 이어지는 느낌이 난다
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
             AnalysisBadgeManager.shared.show(onTap: { [weak self] in
                 self?.handleBadgeTap()
             })

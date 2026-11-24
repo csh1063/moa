@@ -1921,6 +1921,40 @@
         }
       }
     },
+    "앨범 삭제 실패" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't Delete Album"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "앨범 삭제 실패"
+          }
+        }
+      }
+    },
+    "앨범을 삭제하지 못했어요. 다시 시도해주세요" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't delete the album. Please try again."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "앨범을 삭제하지 못했어요. 다시 시도해주세요"
+          }
+        }
+      }
+    },
     "앨범 생성 대기" : {
       "extractionState" : "manual",
       "localizations" : {
