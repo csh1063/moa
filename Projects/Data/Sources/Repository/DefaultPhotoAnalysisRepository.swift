@@ -22,7 +22,8 @@ public final class DefaultPhotoAnalysisRepository: PhotoAnalysisRepository {
     private let networkService: NetworkService
     private let faceEmbeddingService: FaceEmbeddingService
     private let animalEmbeddingService: AnimalEmbeddingService
-    private let batchSize: Int
+    /// 동시에 분석하는 사진 수
+    private let maxConcurrentCount: Int
 
     /// 이 태그가 하나라도 있으면 동물 임베딩을 추출한다 — "동물" 카테고리 태그 중 개/고양이 관련만
     private let animalGateTags: Set<String> = [
@@ -39,7 +40,7 @@ public final class DefaultPhotoAnalysisRepository: PhotoAnalysisRepository {
         networkService: NetworkService,
         faceEmbeddingService: FaceEmbeddingService,
         animalEmbeddingService: AnimalEmbeddingService,
-        batchSize: Int = 20
+        maxConcurrentCount: Int = 20
     ) {
         self.analysisService = analysisService
         self.libraryService = libraryService
@@ -47,11 +48,11 @@ public final class DefaultPhotoAnalysisRepository: PhotoAnalysisRepository {
         self.networkService = networkService
         self.faceEmbeddingService = faceEmbeddingService
         self.animalEmbeddingService = animalEmbeddingService
-        self.batchSize = batchSize
+        self.maxConcurrentCount = maxConcurrentCount
     }
 
     // MARK: - Public
-    /// 여러 사진 배치 분석 → 진행률 스트림 반환
+    /// 여러 사진 동시 분석 → 진행률 스트림 반환
     public func analyze(excludingIds: [String]) -> AsyncThrowingStream<ProgressAnalysis, Error> {
         return AsyncThrowingStream { continuation in
             let task = Task {
@@ -69,77 +70,39 @@ public final class DefaultPhotoAnalysisRepository: PhotoAnalysisRepository {
 
                     let total = photos.count
                     var completed = 0
-                    let batches = photos.chunked(into: batchSize)
+                    #if DEBUG
+                    var timingLog = AnalysisTimingLog()
+                    #endif
 
-                    for batch in batches {
-                        try Task.checkCancellation()
-                        try await withThrowingTaskGroup(of: (Photo, [PhotoLabel]).self) { group in
-                            for photo in batch {
-                                group.addTask {
-                                    let photoId = photo.asset.localIdentifier
-                                    let (year, month): (String?, String?) = {
-                                        guard let date = photo.asset.creationDate else { return (nil, nil) }
-                                        let components = Calendar.current.dateComponents([.year, .month], from: date)
-                                        return (components.year.map { String($0) }, components.month.map { String($0) })
-                                    }()
+                    // 끝나는 대로 빈자리에 다음 사진을 넣는다 — 묶음 단위로 돌리면 느린 1장(최대 8초)이 다음 묶음 시작을 붙잡는다
+                    try await withThrowingTaskGroup(of: AnalyzedPhoto.self) { group in
+                        var pending = photos.makeIterator()
+                        for _ in 0..<maxConcurrentCount {
+                            guard let photo = pending.next() else { break }
+                            group.addTask { try await self.analyzePhoto(photo) }
+                        }
 
-                                    let labels: [PhotoLabel]
-                                    let embedding: [FaceEmbedding]
-                                    let animalEmbedding: [AnimalEmbedding]
-                                    if let image = try? await self.loadImage(photoId: photoId) {
-
-                                        labels = try await self.analysisService.analyze(image: image)
-
-                                        if labels.contains(where: { $0.name == "has_people" || $0.name == "people" || $0.name == "many_people" }) {
-                                            if labels.contains(where: { $0.name ==  "sunglasses" || $0.name == "goggles" }) {
-                                                embedding = await self.faceEmbeddingService.extractEmbeddings(from: image, hasGlass: true)
-                                            } else {
-                                                embedding = await self.faceEmbeddingService.extractEmbeddings(from: image)
-                                            }
-                                        } else {
-                                            embedding = []
-                                        }
-
-                                        if labels.contains(where: { self.animalGateTags.contains($0.name) }) {
-                                            animalEmbedding = await self.animalEmbeddingService.extractEmbeddings(from: image)
-                                        } else {
-                                            animalEmbedding = []
-                                        }
-                                    } else {
-                                        labels = []
-                                        embedding = []
-                                        animalEmbedding = []
-                                    }
-
-                                    debugLog("id: \(photoId) / year: \(year ?? "?"), month: \(month ?? "?")")
-                                    debugLog("labels: \(labels.map { $0.name }.joined(separator: ", "))")
-
-                                    let newPhoto = Photo(
-                                        localIdentifier: photo.asset.localIdentifier,
-                                        createdAt: photo.asset.creationDate ?? Date(),
-                                        latitude: photo.asset.location?.coordinate.latitude,
-                                        longitude: photo.asset.location?.coordinate.longitude,
-                                        year: year,
-                                        month: month,
-                                        labels: labels,
-                                        faceEmbedding: embedding,
-                                        animalEmbedding: animalEmbedding
-                                    )
-
-                                    return (newPhoto, labels)
-                                }
+                        for try await result in group {
+                            try Task.checkCancellation()
+                            if let photo = pending.next() {
+                                group.addTask { try await self.analyzePhoto(photo) }
                             }
 
-                            for try await (photo, _) in group {
-                                completed += 1
-                                let progress = Double(Double(completed)/Double(total))
-                                continuation.yield(
-                                    ProgressAnalysis(
-                                        photo: photo,
-                                        state: progress == 1 ? .completed:.progress(progress)
-                                    )
+                            completed += 1
+                            #if DEBUG
+                            timingLog.record(result.timing, isLoaded: result.isLoaded)
+                            if completed % 100 == 0 || completed == total {
+                                debugLog(timingLog.summary())
+                            }
+                            #endif
+                            let progress = Double(Double(completed)/Double(total))
+                            continuation.yield(
+                                ProgressAnalysis(
+                                    photo: result.photo,
+                                    state: progress == 1 ? .completed:.progress(progress),
+                                    marksAnalyzed: result.isLoaded
                                 )
-                            }
+                            )
                         }
                     }
                     continuation.finish()
@@ -230,10 +193,81 @@ public final class DefaultPhotoAnalysisRepository: PhotoAnalysisRepository {
         guard let cgImage = try? await loadImage(photoId: photoId, size: 224) else {
             return []
         }
-        return try await self.analysisService.analyze(image: cgImage)
+        return try await self.analysisService.analyze(image: cgImage).labels
     }
 
     // MARK: - Private
+
+    private struct AnalyzedPhoto {
+        let photo: Photo
+        /// 이미지를 못 불러왔으면 false — 분석 끝으로 표시하지 않고 다음 분석에서 다시 시도한다
+        let isLoaded: Bool
+        let timing: PhotoTiming
+    }
+
+    /// 사진 한 장: 불러오기 → 라벨 → (사람 있으면) 얼굴 임베딩 → (개/고양이 있으면) 동물 임베딩
+    private func analyzePhoto(_ photo: PhotoAssetEntity) async throws -> AnalyzedPhoto {
+        let photoId = photo.asset.localIdentifier
+        let (year, month): (String?, String?) = {
+            guard let date = photo.asset.creationDate else { return (nil, nil) }
+            let components = Calendar.current.dateComponents([.year, .month], from: date)
+            return (components.year.map { String($0) }, components.month.map { String($0) })
+        }()
+
+        var timing = PhotoTiming()
+        var stepStartedAt = Date()
+        func lap() -> Double {
+            let elapsed = Date().timeIntervalSince(stepStartedAt)
+            stepStartedAt = Date()
+            return elapsed
+        }
+
+        let labels: [PhotoLabel]
+        let embedding: [FaceEmbedding]
+        let animalEmbedding: [AnimalEmbedding]
+        let image = try? await loadImage(photoId: photoId)
+        timing.load = lap()
+        if let image {
+            let analysis = try await analysisService.analyze(image: image)
+            labels = analysis.labels
+            timing.label = lap()
+
+            if labels.contains(where: { $0.name == "has_people" || $0.name == "people" || $0.name == "many_people" }) {
+                embedding = await faceEmbeddingService.extractEmbeddings(from: image, faces: analysis.faces)
+                timing.face = lap()
+            } else {
+                embedding = []
+            }
+
+            if labels.contains(where: { animalGateTags.contains($0.name) }) {
+                animalEmbedding = await animalEmbeddingService.extractEmbeddings(from: image)
+                timing.animal = lap()
+            } else {
+                animalEmbedding = []
+            }
+        } else {
+            labels = []
+            embedding = []
+            animalEmbedding = []
+        }
+
+        debugLog("id: \(photoId) / year: \(year ?? "?"), month: \(month ?? "?")")
+        debugLog("labels: \(labels.map { $0.name }.joined(separator: ", "))")
+
+        let newPhoto = Photo(
+            localIdentifier: photo.asset.localIdentifier,
+            createdAt: photo.asset.creationDate ?? Date(),
+            latitude: photo.asset.location?.coordinate.latitude,
+            longitude: photo.asset.location?.coordinate.longitude,
+            year: year,
+            month: month,
+            labels: labels,
+            faceEmbedding: embedding,
+            animalEmbedding: animalEmbedding
+        )
+        return AnalyzedPhoto(photo: newPhoto, isLoaded: image != nil, timing: timing)
+    }
+
     private func loadImage(photoId: String, size: CGFloat = 2048) async throws -> CGImage? {
         try await libraryService.loadImage(
             id: photoId,
@@ -243,12 +277,51 @@ public final class DefaultPhotoAnalysisRepository: PhotoAnalysisRepository {
 
 }
 
-// MARK: - Array Extension
+// MARK: - 분석 속도 측정
 
-private extension Array {
-    func chunked(into size: Int) -> [[Element]] {
-        stride(from: 0, to: count, by: size).map {
-            Array(self[$0..<Swift.min($0 + size, count)])
+/// 사진 한 장의 단계별 소요 시간(초) — 얼굴/동물은 돌린 경우만 값이 있다
+private struct PhotoTiming {
+    var load: Double = 0
+    var label: Double = 0
+    var face: Double?
+    var animal: Double?
+}
+
+#if DEBUG
+/// 분석 속도 측정 누적기 — 100장마다 요약 로그. 여러 장이 동시에 돌아서 단계별 시간엔 다른 사진과 자원을 나눈 대기도 섞인다(비율 비교용)
+private struct AnalysisTimingLog {
+    private let startedAt = Date()
+    private var loads: [Double] = []
+    private var labels: [Double] = []
+    private var faces: [Double] = []
+    private var animals: [Double] = []
+    private var loadFailures = 0
+
+    mutating func record(_ timing: PhotoTiming, isLoaded: Bool) {
+        loads.append(timing.load)
+        guard isLoaded else {
+            loadFailures += 1
+            return
         }
+        labels.append(timing.label)
+        if let face = timing.face { faces.append(face) }
+        if let animal = timing.animal { animals.append(animal) }
+    }
+
+    func summary() -> String {
+        let count = loads.count
+        let elapsed = Date().timeIntervalSince(startedAt)
+        let loaded = max(labels.count, 1)
+        let sortedLoads = loads.sorted()
+        func ms(_ seconds: Double) -> String { String(format: "%.0fms", seconds * 1000) }
+        func average(_ values: [Double]) -> Double { values.isEmpty ? 0 : values.reduce(0, +) / Double(values.count) }
+        func percentile(_ p: Double) -> Double { sortedLoads.isEmpty ? 0 : sortedLoads[Int(Double(sortedLoads.count - 1) * p)] }
+        return "⏱️ [분석 측정] \(count)장 — 경과 \(String(format: "%.1f", elapsed))초(장당 \(ms(elapsed / Double(max(count, 1)))))"
+            + " / 불러오기 평균 \(ms(average(loads))) 중앙 \(ms(percentile(0.5))) 상위10% \(ms(percentile(0.9)))"
+            + " / 라벨 평균 \(ms(average(labels)))"
+            + " / 얼굴 평균 \(ms(average(faces))) (\(faces.count)장, \(faces.count * 100 / loaded)%)"
+            + " / 동물 평균 \(ms(average(animals))) (\(animals.count)장)"
+            + " / 불러오기 실패 \(loadFailures)장"
     }
 }
+#endif

@@ -11,7 +11,8 @@ import Foundation
 public protocol PhotoDataRepository {
     func savePhoto(photo: Photo) throws
     func saveAllPhotosBase(_ photos: [Photo]) throws
-    func saveAndUpdateLabels(photo: Photo, labels: [PhotoLabel]) async throws
+    /// marksAnalyzed가 true일 때만 analyzedAt을 찍는다 — 주소만 저장하거나 이미지를 못 불러온 사진은 다음 분석에서 다시 라벨 분석 대상이 돼야 한다
+    func saveAndUpdateLabels(photo: Photo, labels: [PhotoLabel], marksAnalyzed: Bool) async throws
     func fetchPhotos(page: Int, pageSize: Int) throws -> [Photo]
     func fetchAll(page: Int, pageSize: Int) throws -> [Photo]
     func fetchPhotoCount() throws -> Int

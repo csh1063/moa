@@ -168,7 +168,7 @@ public final class DefaultPhotoAnalysisUseCase: PhotoAnalysisUseCase {
         }
     }
 
-    // 주소 변환
+    // 주소 변환 — 저장은 하되 라벨 분석 끝 표시는 안 한다(marksAnalyzed: false)
     private func addressStream() -> AsyncThrowingStream<ProgressAnalysis, Error> {
         execute { [weak self] in
             AsyncThrowingStream { continuation in
@@ -220,7 +220,8 @@ public final class DefaultPhotoAnalysisUseCase: PhotoAnalysisUseCase {
                                             longitude: koreaPhoto.longitude,
                                             isoCountryCode: address.isoCountryCode,
                                             address: address),
-                                        state: .progress(index/Double(total))
+                                        state: .progress(index/Double(total)),
+                                        marksAnalyzed: false
                                     )
                                 )
 
@@ -269,7 +270,8 @@ public final class DefaultPhotoAnalysisUseCase: PhotoAnalysisUseCase {
                                             longitude: etcPhoto.longitude,
                                             isoCountryCode: isoCountryCode,
                                             address: address),
-                                        state: .progress(index/Double(total))
+                                        state: .progress(index/Double(total)),
+                                        marksAnalyzed: false
                                     )
                                 )
                             } else {
@@ -305,7 +307,8 @@ public final class DefaultPhotoAnalysisUseCase: PhotoAnalysisUseCase {
                                         longitude: photo.longitude,
                                         isoCountryCode: address.isoCountryCode == "" ? "NO":address.isoCountryCode ?? "NO",
                                         address: address),
-                                    state: .progress(index / Double(total))
+                                    state: .progress(index / Double(total)),
+                                    marksAnalyzed: false
                                 )
                             )
 
@@ -335,7 +338,8 @@ public final class DefaultPhotoAnalysisUseCase: PhotoAnalysisUseCase {
                     for try await progress in analysisStream {
                         try await dataRepository.saveAndUpdateLabels(
                             photo: progress.photo,
-                            labels: progress.photo.labels
+                            labels: progress.photo.labels,
+                            marksAnalyzed: progress.marksAnalyzed
                         )
                         continuation.yield(progress)
                     }

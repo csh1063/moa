@@ -469,7 +469,8 @@ public final class ClusteringEngine<Item: ClusterableEmbedding> {
 
     private func worstDuplicatePhotoPoint(in indices: [Int], n: Int, similarityMatrix: [Float], photoIds: [String]) -> Int? {
         let grouped = Dictionary(grouping: indices) { photoIds[$0] }
-        guard let dupGroup = grouped.values.first(where: { $0.count > 1 }) else { return nil }
+        // Dictionary 순서는 실행마다 달라서 입력 순서로 첫 중복 그룹을 고른다 — 같은 입력이면 같은 결과
+        guard let dupGroup = indices.lazy.compactMap({ grouped[photoIds[$0]] }).first(where: { $0.count > 1 }) else { return nil }
 
         let others = indices.filter { photoIds[$0] != photoIds[dupGroup[0]] }
         guard !others.isEmpty else { return dupGroup[1] }

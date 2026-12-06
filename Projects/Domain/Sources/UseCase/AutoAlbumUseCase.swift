@@ -20,7 +20,7 @@ public protocol AutoAlbumUseCase {
     func createVideoAlbumEarly() async throws
     /// 여행 + 지역 앨범 — 주소(지오코딩) 스트림이 끝나면 호출
     func createTravelAlbumsEarly() async throws
-    /// 카테고리 앨범(+날짜 안전망, 분류 완료 표시) — 라벨 스트림이 끝나면 얼굴/동물보다 먼저 호출
+    /// 카테고리 앨범(+분류 완료 표시) — 라벨 스트림이 끝나면 얼굴/동물보다 먼저 호출
     func createCategoryAlbumsEarly() async throws
     /// 얼굴/동물 앨범 + 여행자 연결 — onProgress는 앨범 생성 진행률만
     func createPersonAndSimilarAlbums(onProgress: @escaping @Sendable (Double) -> Void) async throws
@@ -623,42 +623,23 @@ public final class DefaultAutoAlbumUseCase: AutoAlbumUseCase {
         let categoryStartedAt = Date()
         let ruleCategories: [String: AlbumRule] = try await photoCategoryRepository.fetchRuleCategories()
 
-        var dateAlbums = try albumDataRepository.fetchAll(from: "date")
+        // 연도(날짜) 앨범은 분석 시작 때 createDateAlbumsEarly가 전체 사진으로 채워서 여기서는 안 한다
         var categoryAlbums = try albumDataRepository.fetchAll(from: "category")
-        var dateAlbumPhotoMap: [UUID: [String]] = [:]
         var categoryAlbumPhotoMap: [UUID: [String]] = [:]
         var allProcessedIdentifiers: [String] = []
         var offset = 0
+        var fetchSeconds: TimeInterval = 0
 
         while true {
+            let fetchStartedAt = Date()
             let photos = fullRegenerate
                 ? try photoDataRepository.fetchAllForClassification(limit: classificationPageSize, offset: offset)
                 : try photoDataRepository.fetchAlbumUnclassified(limit: classificationPageSize, offset: offset)
+            fetchSeconds += Date().timeIntervalSince(fetchStartedAt)
             if photos.isEmpty { break }
 
-            let years = Set(photos.compactMap { $0.year })
-            for year in years {
-                let album = Album(
-                    name: year,
-                    displayName: "\(year)",
-                    isAuto: true,
-                    keywords: ["\(year)", "\(year)년"],
-                    photoCount: 0,
-                    from: "date"
-                )
-                if let saved = try albumDataRepository.saveAlbum(album: album) {
-                    dateAlbums.append(saved)
-                }
-            }
-            for album in dateAlbums {
-                let matched = photos
-                    .filter { album.keywords.contains($0.year ?? "") }
-                    .map { $0.localIdentifier }
-                guard !matched.isEmpty else { continue }
-                dateAlbumPhotoMap[album.id, default: []].append(contentsOf: matched)
-            }
-
-            for (albumName, rule) in ruleCategories {
+            // 이미 있는 앨범은 저장 시도(매번 조회)할 필요 없다
+            for (albumName, rule) in ruleCategories where !categoryAlbums.contains(where: { $0.name == albumName }) {
                 let matchedPhotos = photos.filter { matchesRule($0, rule: rule) }
                 guard !matchedPhotos.isEmpty else { continue }
 
@@ -688,11 +669,7 @@ public final class DefaultAutoAlbumUseCase: AutoAlbumUseCase {
         }
 
         // 앨범마다 한 번에 모아서 쓴다
-        debugLog("🏷️ [카테고리] 스캔 완료, 앨범에 쓰기 시작 — 날짜 \(dateAlbumPhotoMap.count)개/카테고리 \(categoryAlbumPhotoMap.count)개 앨범")
-        for (albumId, photoIdentifiers) in dateAlbumPhotoMap {
-            try albumDataRepository.addPhotos(albumId: albumId, photoIdentifiers: photoIdentifiers)
-            debugLog("📅 [날짜] '\(dateAlbums.first { $0.id == albumId }?.displayName ?? albumId.uuidString)'에 \(photoIdentifiers.count)장 추가")
-        }
+        debugLog("🏷️ [카테고리] 스캔 완료(그중 사진+라벨 불러오기 \(String(format: "%.1f", fetchSeconds))초), 앨범에 쓰기 시작 — 카테고리 \(categoryAlbumPhotoMap.count)개 앨범 — 누적 \(String(format: "%.1f", Date().timeIntervalSince(categoryStartedAt)))초")
         for (albumId, photoIdentifiers) in categoryAlbumPhotoMap {
             try albumDataRepository.addPhotos(albumId: albumId, photoIdentifiers: photoIdentifiers)
             debugLog("🏷️ [카테고리] '\(categoryAlbums.first { $0.id == albumId }?.displayName ?? albumId.uuidString)'에 \(photoIdentifiers.count)장 추가")

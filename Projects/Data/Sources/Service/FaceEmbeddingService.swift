@@ -7,7 +7,7 @@
 //
 
 import CoreML
-import Vision
+@preconcurrency import Vision // 라벨 단계가 찾은 얼굴(VNFaceObservation, 만든 뒤 안 바뀜)을 큐로 넘긴다
 import CoreGraphics
 import Foundation
 import Domain
@@ -40,67 +40,103 @@ public actor FaceEmbeddingService {
         return try? MLModel(contentsOf: url, configuration: configuration)
     }()
 
+    #if DEBUG
+    private var timingLog = FaceTimingLog()
+    #endif
+
     public init() { }
 
     // MARK: - Public
 
-    // hasGlass는 쓰지 않는다 — 안경은 얼굴별 embedding.hasGlasses로 담고 클러스터링 대상에서 뺀다(사진 단위로 거르면 다른 얼굴까지 버려진다)
-    public func extractEmbeddings(from image: CGImage, hasGlass: Bool = false) async -> [FaceEmbedding] {
-        guard let observations = detectFacesWithLandmarks(in: image),
-              !observations.isEmpty else {
-            return []
+    /// faces는 라벨 단계에서 랜드마크 요청으로 찾은 얼굴 — 여기서 다시 찾지 않는다.
+    /// 화질·정렬은 여러 장이 동시에 돌고, 모델 실행(runModel)만 actor 안에서 한 장씩 돈다
+    public nonisolated func extractEmbeddings(from image: CGImage, faces: [VNFaceObservation]) async -> [FaceEmbedding] {
+        #if DEBUG
+        let startedAt = Date()
+        #endif
+        // 화질·정렬은 동기 계산이라 동시 처리용 스레드를 막지 않게 별도 큐에서 돌린다
+        let prepared = await withCheckedContinuation { continuation in
+            DispatchQueue.global(qos: .userInitiated).async {
+                continuation.resume(returning: self.prepareFaces(faces, in: image))
+            }
         }
 
         var embeddings: [FaceEmbedding] = []
-        for (observation, captureQuality) in observations {
-            if let embedding = extractEmbedding(from: image, observation: observation, captureQuality: captureQuality) {
-                embeddings.append(embedding)
-            }
+        #if DEBUG
+        let modelStartedAt = Date()
+        #endif
+        for face in prepared.faces {
+            guard let embedding = await runModel(on: face.modelInput) else { continue }
+            // 안경(선글라스) 판별은 뺐다 — 원래 이유였던 인식 문제는 정렬 좌표 버그였다.
+            // 저장 구조와 클러스터링 필터(hasGlasses == false)는 그대로 두고 값만 false로 넣는다
+            embeddings.append(FaceEmbedding(embedding: embedding, boundingBox: face.observation.boundingBox, hasGlasses: false, captureQuality: face.captureQuality))
         }
+
+        #if DEBUG
+        await recordTiming(faces: prepared.faces.count, quality: prepared.qualitySeconds, align: prepared.alignSeconds,
+                           model: Date().timeIntervalSince(modelStartedAt), total: Date().timeIntervalSince(startedAt))
+        #endif
         return embeddings
     }
 
+    private struct PreparedFaces {
+        var faces: [(observation: VNFaceObservation, captureQuality: Float, modelInput: CGImage)] = []
+        var qualitySeconds: Double = 0
+        var alignSeconds: Double = 0
+    }
+
+    private nonisolated func prepareFaces(_ faces: [VNFaceObservation], in image: CGImage) -> PreparedFaces {
+        var result = PreparedFaces()
+        let startedAt = Date()
+        let candidates = qualifiedFaces(faces, in: image)
+        result.qualitySeconds = Date().timeIntervalSince(startedAt)
+        for (observation, captureQuality) in candidates {
+            if let modelInput = alignedFace(from: image, observation: observation) {
+                result.faces.append((observation, captureQuality, modelInput))
+            }
+        }
+        result.alignSeconds = Date().timeIntervalSince(startedAt) - result.qualitySeconds
+        return result
+    }
+
+    #if DEBUG
+    private func recordTiming(faces: Int, quality: Double, align: Double, model: Double, total: Double) {
+        timingLog.record(faces: faces, quality: quality, align: align, model: model, total: total)
+    }
+    #endif
+
     // MARK: - Private: Detection
 
-    private func detectFacesWithLandmarks(in image: CGImage) -> [(observation: VNFaceObservation, captureQuality: Float)]? {
-        let request = VNDetectFaceLandmarksRequest()
-        let handler = VNImageRequestHandler(cgImage: image, options: [:])
-        do {
-            try handler.perform([request])
-            // 품질 요청은 이미지당 한 번만 돌리고 boundingBox로 얼굴과 매칭한다
-            let qualityObservations = faceCaptureQualityObservations(in: image)
-            return request.results?.compactMap { observation -> (VNFaceObservation, Float)? in
-                let quality = matchedFaceCaptureQuality(for: observation.boundingBox, in: qualityObservations) ?? 0
-                guard observation.boundingBox.width >= 0.05 && observation.boundingBox.height >= 0.05
-                    && observation.confidence >= 0.6
-                    && abs(observation.yaw?.floatValue ?? 1.0) < 0.9
-                    && observation.boundingBox.width * CGFloat(image.width) >= 100.0
-                    && !isFaceTruncated(observation.boundingBox)
-                    && hasCompleteLandmarks(observation)
-                    && quality >= 0.2
-                else { return nil }
-                return (observation, quality)
-            }
-        } catch {
-            debugLog("FaceEmbeddingService detectFacesWithLandmarks 에러: \(error)")
-            return nil
+    /// 크기·각도·잘림·랜드마크 조건을 먼저 거르고, 남은 얼굴만 화질을 잰다(화질 요청에 얼굴을 넘겨 다시 찾지 않게)
+    private nonisolated func qualifiedFaces(_ faces: [VNFaceObservation], in image: CGImage) -> [(observation: VNFaceObservation, captureQuality: Float)] {
+        let shaped = faces.filter { observation in
+            observation.boundingBox.width >= 0.05 && observation.boundingBox.height >= 0.05
+                && observation.confidence >= 0.6
+                && abs(observation.yaw?.floatValue ?? 1.0) < 0.9
+                && observation.boundingBox.width * CGFloat(image.width) >= 100.0
+                && !isFaceTruncated(observation.boundingBox)
+                && hasCompleteLandmarks(observation)
         }
-    }
+        guard !shaped.isEmpty else { return [] }
 
-    // 랜드마크 confidence는 거의 항상 1.0이라 얼굴 품질은 따로 요청해서 쓴다
-    private func faceCaptureQualityObservations(in image: CGImage) -> [VNFaceObservation] {
-        let request = VNDetectFaceCaptureQualityRequest()
-        let handler = VNImageRequestHandler(cgImage: image, options: [:])
+        // 랜드마크 confidence는 거의 항상 1.0이라 얼굴 품질은 따로 요청해서 쓴다
+        let qualityRequest = VNDetectFaceCaptureQualityRequest()
+        qualityRequest.inputFaceObservations = shaped
         do {
-            try handler.perform([request])
-            return request.results ?? []
+            try VNImageRequestHandler(cgImage: image, options: [:]).perform([qualityRequest])
         } catch {
+            debugLog("FaceEmbeddingService 화질 요청 에러: \(error)")
             return []
         }
+        let qualityObservations = qualityRequest.results ?? []
+        return shaped.compactMap { observation in
+            let quality = matchedFaceCaptureQuality(for: observation.boundingBox, in: qualityObservations) ?? 0
+            return quality >= 0.2 ? (observation, quality) : nil
+        }
     }
 
-    // 두 검출기의 결과가 어긋날 수 있어서 가장 많이 겹치는 것만 매칭한다
-    private func matchedFaceCaptureQuality(for boundingBox: CGRect, in qualityObservations: [VNFaceObservation]) -> Float? {
+    // 결과 순서에 기대지 않고 가장 많이 겹치는 것으로 매칭한다
+    private nonisolated func matchedFaceCaptureQuality(for boundingBox: CGRect, in qualityObservations: [VNFaceObservation]) -> Float? {
         qualityObservations
             .filter { $0.boundingBox.intersects(boundingBox) }
             .max(by: {
@@ -112,52 +148,28 @@ public actor FaceEmbeddingService {
     }
 
     // MARK: - Private: Embedding
-    
-    private func extractEmbedding(from image: CGImage, observation: VNFaceObservation, captureQuality: Float) -> FaceEmbedding? {
-        // 안경 판별용 크롭은 정렬 전 원본 기준으로 — 해상도가 더 높아서 판별에 유리하고, 정렬 방식과 무관하게 일정하게 유지
-        guard let cropped = cropFace(from: image, boundingBox: observation.boundingBox) else {
-            return nil
-        }
 
-//        if isBabyFace(in: cropped) {
-//            return nil
-//        }
-
-        let hasGlasses = hasGlasses(in: cropped)
-        if hasGlasses {
-            debugLog("🕶️ 안경 감지")
-        }
-
+    /// 모델 입력(112x112 정렬 얼굴) 만들기
+    private nonisolated func alignedFace(from image: CGImage, observation: VNFaceObservation) -> CGImage? {
         // 정식 정렬(회전+스케일+이동)이 되면 그걸 쓰고, 랜드마크가 부족하면 회전+crop+resize
-        let modelInput: CGImage
         if let landmarks = observation.landmarks,
            let canonical = alignToCanonical(image: image, boundingBox: observation.boundingBox, landmarks: landmarks) {
-            modelInput = canonical
+            return canonical
+        }
+        let alignedImage: CGImage
+        if let landmarks = observation.landmarks {
+            alignedImage = alignFace(image: image, landmarks: landmarks, boundingBox: observation.boundingBox) ?? image
         } else {
-            let alignedImage: CGImage
-            if let landmarks = observation.landmarks {
-                alignedImage = alignFace(image: image, landmarks: landmarks, boundingBox: observation.boundingBox) ?? image
-            } else {
-                alignedImage = image
-            }
-            guard let fallbackCropped = cropFace(from: alignedImage, boundingBox: observation.boundingBox),
-                  let resized = resize(image: fallbackCropped, to: inputSize) else {
-                return nil
-            }
-            modelInput = resized
+            alignedImage = image
         }
-
-        guard let embedding = runModel(on: modelInput) else {
-            return nil
-        }
-
-        return FaceEmbedding(embedding: embedding, boundingBox: observation.boundingBox, hasGlasses: hasGlasses, captureQuality: captureQuality)
+        guard let fallbackCropped = cropFace(from: alignedImage, boundingBox: observation.boundingBox) else { return nil }
+        return resize(image: fallbackCropped, to: inputSize)
     }
 
     // MARK: - Private: Alignment (구조 개편)
 
     // 두 눈을 기준 좌표에 맞춰 회전+스케일+이동을 한 번에 정규화하고 원본에서 바로 112x112로 워프한다
-    private func alignToCanonical(image: CGImage, boundingBox: CGRect, landmarks: VNFaceLandmarks2D) -> CGImage? {
+    private nonisolated func alignToCanonical(image: CGImage, boundingBox: CGRect, landmarks: VNFaceLandmarks2D) -> CGImage? {
         guard let leftPupil = landmarks.leftPupil ?? landmarks.leftEye,
               let rightPupil = landmarks.rightPupil ?? landmarks.rightEye,
               !leftPupil.normalizedPoints.isEmpty, !rightPupil.normalizedPoints.isEmpty else {
@@ -212,7 +224,7 @@ public actor FaceEmbeddingService {
         return context.makeImage()
     }
 
-    private func alignFace(image: CGImage, landmarks: VNFaceLandmarks2D, boundingBox: CGRect) -> CGImage? {
+    private nonisolated func alignFace(image: CGImage, landmarks: VNFaceLandmarks2D, boundingBox: CGRect) -> CGImage? {
         guard let leftPupil = landmarks.leftPupil ?? landmarks.leftEye,
               let rightPupil = landmarks.rightPupil ?? landmarks.rightEye else {
             return nil
@@ -244,7 +256,7 @@ public actor FaceEmbeddingService {
         return rotateImage(image, by: -angle, around: CGPoint(x: faceCenterX, y: faceCenterY))
     }
 
-    private func averagePoint(
+    private nonisolated func averagePoint(
         of points: [CGPoint],
         transform: (CGPoint) -> CGPoint
     ) -> CGPoint {
@@ -254,7 +266,7 @@ public actor FaceEmbeddingService {
         return CGPoint(x: sum.x / CGFloat(points.count), y: sum.y / CGFloat(points.count))
     }
 
-    private func rotateImage(_ image: CGImage, by angle: CGFloat, around center: CGPoint) -> CGImage? {
+    private nonisolated func rotateImage(_ image: CGImage, by angle: CGFloat, around center: CGPoint) -> CGImage? {
         let width = image.width
         let height = image.height
 
@@ -279,7 +291,7 @@ public actor FaceEmbeddingService {
 
     // MARK: - Private: Crop / Resize
     
-    private func cropFace(from image: CGImage, boundingBox: CGRect) -> CGImage? {
+    private nonisolated func cropFace(from image: CGImage, boundingBox: CGRect) -> CGImage? {
         let width = CGFloat(image.width)
         let height = CGFloat(image.height)
 
@@ -303,7 +315,7 @@ public actor FaceEmbeddingService {
         return image.cropping(to: rect)
     }
 
-    private func resize(image: CGImage, to size: CGSize) -> CGImage? {
+    private nonisolated func resize(image: CGImage, to size: CGSize) -> CGImage? {
         let context = CGContext(
             data: nil,
             width: Int(size.width),
@@ -320,6 +332,10 @@ public actor FaceEmbeddingService {
     // MARK: - Private: Model
     
     private func runModel(on image: CGImage) -> [Float]? {
+        #if DEBUG
+        let startedAt = Date()
+        defer { timingLog.modelRun += Date().timeIntervalSince(startedAt) }
+        #endif
         guard let model else { return nil }
         
         guard let input = try? MLDictionaryFeatureProvider(dictionary: [
@@ -370,23 +386,6 @@ public actor FaceEmbeddingService {
         return result
     }
 
-    private func hasGlasses(in image: CGImage) -> Bool {
-        let request = VNClassifyImageRequest()
-        let handler = VNImageRequestHandler(cgImage: image, options: [:])
-
-        do {
-            try handler.perform([request])
-        } catch {
-            return false
-        }
-
-        let glassesIdentifiers: Set<String> = ["sunglasses", "goggles"]
-
-        return request.results?.contains {
-            glassesIdentifiers.contains($0.identifier) && $0.confidence >= 0.25
-        } ?? false
-    }
-
     private func isBabyFace(in image: CGImage) -> Bool {
         let request = VNClassifyImageRequest()
         let handler = VNImageRequestHandler(cgImage: image, options: [:])
@@ -404,7 +403,7 @@ public actor FaceEmbeddingService {
         } ?? false
     }
 
-    private func isFaceTruncated(_ boundingBox: CGRect) -> Bool {
+    private nonisolated func isFaceTruncated(_ boundingBox: CGRect) -> Bool {
         let margin: CGFloat = 0.02
         return boundingBox.minX < margin ||
                boundingBox.minY < margin ||
@@ -412,7 +411,7 @@ public actor FaceEmbeddingService {
                boundingBox.maxY > 1.0 - margin
     }
 
-    private func hasCompleteLandmarks(_ observation: VNFaceObservation) -> Bool {
+    private nonisolated func hasCompleteLandmarks(_ observation: VNFaceObservation) -> Bool {
         guard let landmarks = observation.landmarks else { return false }
         return landmarks.leftEye != nil &&
                landmarks.rightEye != nil &&
@@ -420,3 +419,28 @@ public actor FaceEmbeddingService {
                landmarks.outerLips != nil
     }
 }
+
+#if DEBUG
+/// 얼굴 처리 측정 — 장당 시간 중 모델은 actor 차례 기다린 시간까지 포함, 모델 실행 누적은 actor가 실제로 일한 시간(사진 분석 경과와 비슷하면 아직 병목)
+private struct FaceTimingLog {
+    var photos = 0
+    var faces = 0
+    var quality: Double = 0
+    var align: Double = 0
+    var model: Double = 0
+    var total: Double = 0
+    var modelRun: Double = 0
+
+    mutating func record(faces count: Int, quality q: Double, align a: Double, model m: Double, total t: Double) {
+        photos += 1
+        faces += count
+        quality += q
+        align += a
+        model += m
+        total += t
+        guard photos % 500 == 0 else { return }
+        func ms(_ value: Double) -> String { String(format: "%.0fms", value * 1000 / Double(photos)) }
+        debugLog("⏱️ [얼굴 측정] \(photos)장(얼굴 \(faces)개) — 장당 \(ms(total)) = 화질 \(ms(quality)) + 정렬 \(ms(align)) + 모델(대기 포함) \(ms(model)) / 모델 실행 누적 \(String(format: "%.1f", modelRun))초")
+    }
+}
+#endif

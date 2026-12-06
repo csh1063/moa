@@ -317,8 +317,9 @@ public final class DefaultAlbumDataRepository: AlbumDataRepository {
 
         let fetchedPhotos = try context.fetch(photoDescriptor)
 
-        // 앨범의 기존 사진 전체 대신, 추가할 사진 쪽 albums 관계로 중복을 확인한다(큰 앨범에서 훨씬 빠르다)
-        let uniqueNewPhotos = fetchedPhotos.filter { photo in !photo.albums.contains { $0.id == albumId } }
+        // 아래 append가 어차피 album.photos를 불러오니 그걸로 한 번에 거른다 — 사진마다 photo.albums를 조회하면 사진 수만큼 쿼리가 나간다
+        let existingIds = Set(album.photos.map(\.localIdentifier))
+        let uniqueNewPhotos = fetchedPhotos.filter { !existingIds.contains($0.localIdentifier) }
 
         guard !uniqueNewPhotos.isEmpty else { return }
 

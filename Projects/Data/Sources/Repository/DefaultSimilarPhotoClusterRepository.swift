@@ -63,69 +63,23 @@ public final class DefaultSimilarPhotoClusterRepository: SimilarPhotoClusterRepo
             if rx != ry { parent[rx] = ry }
         }
 
-        // 2. 슬라이딩 윈도우 + 캐시
-        //    - cache: 윈도우 안에서만 유지 (중복 추출 방지용, 기존과 동일)
-        //    - allVectors: 윈도우 밖으로 나가도 삭제하지 않음 → 나중에 centroid 계산에 재사용
+        // 2. 슬라이딩 윈도우 — 특징벡터는 미리 동시에 뽑아 두고(allVectors, centroid 계산에도 재사용) 여기서는 비교만 한다
         let windowSeconds = timeWindowMinutes * 60
+        let allVectors = await extractVectors(for: sorted, windowSeconds: windowSeconds, onProgress: onProgress)
         var windowStart = 0
-        var cache: [String: [Float]] = [:]
-        var allVectors: [String: [Float]] = [:]
-
-        debugLog("🔎 [SimilarPhoto] 특징 추출 시작 (\(sorted.count)장)")
-
-        // 특징 벡터 추출 + 쌍대 비교가 대부분의 시간을 차지하는 구간 — 1%p 단위로만 진행률 보고 (과도한 호출 방지)
-        var lastReportedPercent = -1
         for i in 0..<sorted.count {
-            defer {
-                let percent = Int((Double(i + 1) / Double(sorted.count)) * 100)
-                if percent != lastReportedPercent {
-                    lastReportedPercent = percent
-                    onProgress(Double(i + 1) / Double(sorted.count))
-                    if percent % 10 == 0 {
-                        debugLog("⏳ [SimilarPhoto] 특징 추출 진행 \(percent)% (\(i + 1)/\(sorted.count))")
-                    }
-                }
-            }
             let iPhoto = sorted[i]
-
-            let prevWindowStart = windowStart
             while sorted[i].createdAt.timeIntervalSince(sorted[windowStart].createdAt) > windowSeconds {
                 windowStart += 1
             }
-            for idx in prevWindowStart..<windowStart {
-                cache.removeValue(forKey: sorted[idx].localIdentifier)
-            }
-
             guard windowStart < i else { continue }
             let windowSize = i - windowStart + 1
             guard windowSize >= minSimilarCount else { continue }
-
-            let iVec: [Float]?
-            if let cached = cache[iPhoto.localIdentifier] {
-                iVec = cached
-            } else if let existing = allVectors[iPhoto.localIdentifier] {
-                iVec = existing
-            } else {
-                iVec = await extractFeatureVector(localIdentifier: iPhoto.localIdentifier)
-            }
-            guard let iVec else { continue }
-            cache[iPhoto.localIdentifier] = iVec
-            allVectors[iPhoto.localIdentifier] = iVec
+            guard let iVec = allVectors[iPhoto.localIdentifier] else { continue }
 
             for j in windowStart..<i {
                 let jPhoto = sorted[j]
-                let jVec: [Float]?
-                if let cached = cache[jPhoto.localIdentifier] {
-                    jVec = cached
-                } else if let existing = allVectors[jPhoto.localIdentifier] {
-                    jVec = existing
-                } else {
-                    jVec = await extractFeatureVector(localIdentifier: jPhoto.localIdentifier)
-                }
-                guard let jVec else { continue }
-                cache[jPhoto.localIdentifier] = jVec
-                allVectors[jPhoto.localIdentifier] = jVec
-
+                guard let jVec = allVectors[jPhoto.localIdentifier] else { continue }
                 if euclideanDistance(iVec, jVec) < threshold {
                     union(iPhoto.localIdentifier, jPhoto.localIdentifier)
                 }
@@ -225,14 +179,17 @@ public final class DefaultSimilarPhotoClusterRepository: SimilarPhotoClusterRepo
             var currentIds = Set(album.photos.map { $0.localIdentifier })
             var added = 0
 
+            // 한 장씩 append하면 매번 관계 배열 전체를 다시 넣는다 — 모았다가 한 번에 넣는다
+            var newPhotos: [PhotoEntity] = []
             for photo in groupPhotos {
                 guard let entity = entityMap[photo.localIdentifier] else { continue }
                 if !currentIds.contains(photo.localIdentifier) {
-                    album.photos.append(entity)
+                    newPhotos.append(entity)
                     currentIds.insert(photo.localIdentifier)
                     added += 1
                 }
             }
+            album.photos.append(contentsOf: newPhotos)
 
             album.photoCount = album.photos.count
             album.refreshCover()
@@ -292,62 +249,22 @@ public final class DefaultSimilarPhotoClusterRepository: SimilarPhotoClusterRepo
             if rx != ry { parent[rx] = ry }
         }
 
+        // 특징벡터는 미리 동시에 뽑아 두고(allVectors, centroid 계산에도 재사용) 여기서는 비교만 한다
+        let allVectors = await extractVectors(for: scoped, windowSeconds: windowSeconds, onProgress: onProgress)
         var windowStart = 0
-        var cache: [String: [Float]] = [:]
-        var allVectors: [String: [Float]] = [:]
-
-        var lastReportedPercent = -1
         for i in 0..<scoped.count {
-            defer {
-                let percent = Int((Double(i + 1) / Double(scoped.count)) * 100)
-                if percent != lastReportedPercent {
-                    lastReportedPercent = percent
-                    onProgress(Double(i + 1) / Double(scoped.count))
-                    if percent % 10 == 0 {
-                        debugLog("⏳ [SimilarPhoto] 증분 특징 추출 진행 \(percent)% (\(i + 1)/\(scoped.count))")
-                    }
-                }
-            }
             let iPhoto = scoped[i]
-
-            let prevWindowStart = windowStart
             while scoped[i].createdAt.timeIntervalSince(scoped[windowStart].createdAt) > windowSeconds {
                 windowStart += 1
             }
-            for idx in prevWindowStart..<windowStart {
-                cache.removeValue(forKey: scoped[idx].localIdentifier)
-            }
-
             guard windowStart < i else { continue }
             let windowSize = i - windowStart + 1
             guard windowSize >= minSimilarCount else { continue }
-
-            let iVec: [Float]?
-            if let cached = cache[iPhoto.localIdentifier] {
-                iVec = cached
-            } else if let existing = allVectors[iPhoto.localIdentifier] {
-                iVec = existing
-            } else {
-                iVec = await extractFeatureVector(localIdentifier: iPhoto.localIdentifier)
-            }
-            guard let iVec else { continue }
-            cache[iPhoto.localIdentifier] = iVec
-            allVectors[iPhoto.localIdentifier] = iVec
+            guard let iVec = allVectors[iPhoto.localIdentifier] else { continue }
 
             for j in windowStart..<i {
                 let jPhoto = scoped[j]
-                let jVec: [Float]?
-                if let cached = cache[jPhoto.localIdentifier] {
-                    jVec = cached
-                } else if let existing = allVectors[jPhoto.localIdentifier] {
-                    jVec = existing
-                } else {
-                    jVec = await extractFeatureVector(localIdentifier: jPhoto.localIdentifier)
-                }
-                guard let jVec else { continue }
-                cache[jPhoto.localIdentifier] = jVec
-                allVectors[jPhoto.localIdentifier] = jVec
-
+                guard let jVec = allVectors[jPhoto.localIdentifier] else { continue }
                 if euclideanDistance(iVec, jVec) < threshold {
                     union(iPhoto.localIdentifier, jPhoto.localIdentifier)
                 }
@@ -447,14 +364,17 @@ public final class DefaultSimilarPhotoClusterRepository: SimilarPhotoClusterRepo
             var currentIds = Set(album.photos.map { $0.localIdentifier })
             var added = 0
 
+            // 한 장씩 append하면 매번 관계 배열 전체를 다시 넣는다 — 모았다가 한 번에 넣는다
+            var newPhotos: [PhotoEntity] = []
             for photo in groupPhotos {
                 guard let entity = entityMap[photo.localIdentifier] else { continue }
                 if !currentIds.contains(photo.localIdentifier) {
-                    album.photos.append(entity)
+                    newPhotos.append(entity)
                     currentIds.insert(photo.localIdentifier)
                     added += 1
                 }
             }
+            album.photos.append(contentsOf: newPhotos)
 
             album.photoCount = album.photos.count
             album.refreshCover()
@@ -467,53 +387,105 @@ public final class DefaultSimilarPhotoClusterRepository: SimilarPhotoClusterRepo
 
     // MARK: - Private
 
+    // 사진 불러오기+특징 추출을 동시에 몇 장까지 돌릴지 — 한 장씩 기다리면 기기가 놀아서 느리다
+    private static let featureVectorConcurrency = 8
+
+    /// 비교에 쓰일 사진들의 특징벡터를 동시에 뽑는다. 앞이나 뒤 사진이 윈도우 안에 있는 사진만 비교되므로 그것만 뽑는다(기존 한 장씩 뽑던 대상과 같다)
+    private func extractVectors(
+        for sorted: [Photo],
+        windowSeconds: TimeInterval,
+        onProgress: @escaping @Sendable (Double) -> Void
+    ) async -> [String: [Float]] {
+        let targets = sorted.indices.filter { k in
+            (k > 0 && sorted[k].createdAt.timeIntervalSince(sorted[k - 1].createdAt) <= windowSeconds)
+                || (k < sorted.count - 1 && sorted[k + 1].createdAt.timeIntervalSince(sorted[k].createdAt) <= windowSeconds)
+        }.map { sorted[$0].localIdentifier }
+        guard !targets.isEmpty else { return [:] }
+        debugLog("🔎 [SimilarPhoto] 특징 추출 시작 (\(targets.count)장, 동시 \(Self.featureVectorConcurrency)장)")
+        let startedAt = Date()
+
+        var vectors: [String: [Float]] = [:]
+        var done = 0
+        var lastReportedPercent = -1
+        await withTaskGroup(of: (String, [Float]?).self) { group in
+            var next = 0
+            while next < min(Self.featureVectorConcurrency, targets.count) {
+                let id = targets[next]
+                group.addTask { (id, await Self.extractFeatureVector(localIdentifier: id)) }
+                next += 1
+            }
+            while let (id, vector) = await group.next() {
+                if let vector { vectors[id] = vector }
+                done += 1
+                let percent = done * 100 / targets.count
+                if percent != lastReportedPercent {
+                    lastReportedPercent = percent
+                    onProgress(Double(done) / Double(targets.count))
+                    if percent % 10 == 0 {
+                        debugLog("⏳ [SimilarPhoto] 특징 추출 진행 \(percent)% (\(done)/\(targets.count))")
+                    }
+                }
+                if next < targets.count {
+                    let id = targets[next]
+                    group.addTask { (id, await Self.extractFeatureVector(localIdentifier: id)) }
+                    next += 1
+                }
+            }
+        }
+        debugLog("⏱️ [SimilarPhoto] 특징 추출 \(vectors.count)/\(targets.count)장 — \(String(format: "%.1f", Date().timeIntervalSince(startedAt)))초")
+        return vectors
+    }
+
     // 콜백이 영영 안 올 수 있어서 파이프라인 전체가 멈추지 않게 타임아웃을 둔다
     private static let featureVectorTimeout: TimeInterval = 8
 
-    private func extractFeatureVector(localIdentifier: String) async -> [Float]? {
+    private static func extractFeatureVector(localIdentifier: String) async -> [Float]? {
         return await withCheckedContinuation { continuation in
-            let resumeGuard = ResumeOnceGuard()
+            // 동기 불러오기라 동시 처리용 스레드를 막지 않게 별도 큐에서 돌린다
+            DispatchQueue.global(qos: .userInitiated).async {
+                let resumeGuard = ResumeOnceGuard()
 
-            let options = PHImageRequestOptions()
-            options.isSynchronous = true
-            options.deliveryMode = .fastFormat
+                let options = PHImageRequestOptions()
+                options.isSynchronous = true
+                options.deliveryMode = .fastFormat
 
-            let result = PHAsset.fetchAssets(withLocalIdentifiers: [localIdentifier], options: nil)
-            guard let asset = result.firstObject else {
-                resumeGuard.resume(continuation, with: nil)
-                return
-            }
-
-            DispatchQueue.global().asyncAfter(deadline: .now() + Self.featureVectorTimeout) {
-                resumeGuard.resume(continuation, with: nil)
-            }
-
-            PHImageManager.default().requestImage(
-                for: asset,
-                targetSize: CGSize(width: 224, height: 224),
-                contentMode: .aspectFit,
-                options: options
-            ) { image, _ in
-                guard let cgImage = image?.cgImage else {
+                let result = PHAsset.fetchAssets(withLocalIdentifiers: [localIdentifier], options: nil)
+                guard let asset = result.firstObject else {
                     resumeGuard.resume(continuation, with: nil)
                     return
                 }
 
-                let request = VNGenerateImageFeaturePrintRequest()
-                let handler = VNImageRequestHandler(cgImage: cgImage, options: [:])
-                try? handler.perform([request])
-
-                guard let observation = request.results?.first as? VNFeaturePrintObservation,
-                      observation.elementType == .float else {
+                DispatchQueue.global().asyncAfter(deadline: .now() + Self.featureVectorTimeout) {
                     resumeGuard.resume(continuation, with: nil)
-                    return
                 }
 
-                let count = Int(observation.elementCount)
-                let values: [Float] = observation.data.withUnsafeBytes { rawBuffer in
-                    Array(rawBuffer.bindMemory(to: Float.self).prefix(count))
+                PHImageManager.default().requestImage(
+                    for: asset,
+                    targetSize: CGSize(width: 224, height: 224),
+                    contentMode: .aspectFit,
+                    options: options
+                ) { image, _ in
+                    guard let cgImage = image?.cgImage else {
+                        resumeGuard.resume(continuation, with: nil)
+                        return
+                    }
+
+                    let request = VNGenerateImageFeaturePrintRequest()
+                    let handler = VNImageRequestHandler(cgImage: cgImage, options: [:])
+                    try? handler.perform([request])
+
+                    guard let observation = request.results?.first as? VNFeaturePrintObservation,
+                          observation.elementType == .float else {
+                        resumeGuard.resume(continuation, with: nil)
+                        return
+                    }
+
+                    let count = Int(observation.elementCount)
+                    let values: [Float] = observation.data.withUnsafeBytes { rawBuffer in
+                        Array(rawBuffer.bindMemory(to: Float.self).prefix(count))
+                    }
+                    resumeGuard.resume(continuation, with: values)
                 }
-                resumeGuard.resume(continuation, with: values)
             }
         }
     }
