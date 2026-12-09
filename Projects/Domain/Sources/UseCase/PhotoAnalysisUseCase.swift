@@ -23,8 +23,8 @@ public struct AnalysisEstimate {
     public let photoCount: Int
     public let estimatedSeconds: TimeInterval
 
-    /// 이 기기에서 잰 적 없을 때의 장당 시간 — 디버그 실측(0.2초)보다 출시 빌드가 빠를 걸 감안
-    static let defaultSecondsPerPhoto: Double = 0.15
+    /// 이 기기에서 잰 적 없을 때의 장당 시간 — 실측(iPhone 11 Pro, 사진이 기기에 있을 때) 약 0.11초에 iCloud 받기 여유를 더했다
+    static let defaultSecondsPerPhoto: Double = 0.13
     /// 이보다 적게 분석한 결과는 저장하지 않는다 — 앨범 생성 같은 고정 시간이 장당 시간을 크게 부풀린다
     static let minimumSampleCount = 300
 

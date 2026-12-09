@@ -522,41 +522,41 @@ public final class DefaultAlbumDataRepository: AlbumDataRepository {
 
         let albums = try context.fetch(FetchDescriptor<AlbumEntity>())
 
-        // 테이블 단위로 통째로 지우는 작업이라 더 잘게 쪼갤 신호가 없다 — 단계 하나가 끝날 때마다 진행률을 올린다
-        let steps: [() throws -> Void] = [
-            {
+        // 단계마다 진행률을 올리고, 나눠 지우는 단계는 묶음마다 그 단계 안에서도 올린다(라벨 14만 개 단계가 멈춘 것처럼 보이지 않게)
+        let steps: [(_ onStepProgress: (Double) -> Void) throws -> Void] = [
+            { _ in
                 albums.forEach { $0.photos.removeAll() }
                 try context.save()
             },
             // cascade로 같이 지워지기 전에 자식부터 지워서 삭제 개수가 로그에 맞게 찍히게 한다
-            { try self.deleteAllLogged(AlbumKeywordEntity.self, context: context) },
-            { try self.deleteAllLogged(ClusterEntity.self, context: context) },
-            { try self.deleteAllLogged(AnimalClusterEntity.self, context: context) },
-            {
+            { try self.deleteAllLogged(AlbumKeywordEntity.self, context: context, onProgress: $0) },
+            { try self.deleteAllLogged(ClusterEntity.self, context: context, onProgress: $0) },
+            { try self.deleteAllLogged(AnimalClusterEntity.self, context: context, onProgress: $0) },
+            { _ in
                 debugLog("🗑️ AlbumEntity 삭제: \(albums.count)개")
                 albums.forEach { context.delete($0) }
                 try context.save()
             },
             // cascade로 같이 지워지기 전에 자식부터 지운다
-            { try self.deleteAllLogged(PhotoLabelEntity.self, context: context) },
-            { try self.deleteAllLogged(FaceEmbeddingEntity.self, context: context) },
-            { try self.deleteAllLogged(AnimalEmbeddingEntity.self, context: context) },
-            { try self.deleteAllLogged(PhotoEntity.self, context: context) },
-            { try self.deleteAllLogged(ClusterBlacklistEntity.self, context: context) },
-            { try self.deleteAllLogged(AnimalClusterBlacklistEntity.self, context: context) },
+            { try self.deleteAllLogged(PhotoLabelEntity.self, context: context, onProgress: $0) },
+            { try self.deleteAllLogged(FaceEmbeddingEntity.self, context: context, onProgress: $0) },
+            { try self.deleteAllLogged(AnimalEmbeddingEntity.self, context: context, onProgress: $0) },
+            { try self.deleteAllLogged(PhotoEntity.self, context: context, onProgress: $0) },
+            { try self.deleteAllLogged(ClusterBlacklistEntity.self, context: context, onProgress: $0) },
+            { try self.deleteAllLogged(AnimalClusterBlacklistEntity.self, context: context, onProgress: $0) },
             // 직접 추가한 "자주가는 동네"는 사용자 설정이라 초기화해도 남긴다 — 자동 측정분만 지운다
-            {
+            { _ in
                 try context.delete(model: HomeZoneEntity.self, where: #Predicate { $0.isManual == false })
                 try context.save()
             },
-            {
+            { _ in
                 try self.syncAlbums()
                 self.incrementalVacuum()
             }
         ]
 
         for (index, step) in steps.enumerated() {
-            try step()
+            try step { fraction in onProgress((Double(index) + fraction) / Double(steps.count)) }
             onProgress(Double(index + 1) / Double(steps.count))
         }
     }
@@ -643,10 +643,22 @@ public final class DefaultAlbumDataRepository: AlbumDataRepository {
     }
 
     // 타입 단위 일괄 삭제는 필수 역관계가 있으면 실패해서 하나씩 지운다
-    private func deleteAllLogged<T: PersistentModel>(_ type: T.Type, context: ModelContext) throws {
-        let items = try context.fetch(FetchDescriptor<T>())
-        items.forEach { context.delete($0) }
-        try context.save()
-        debugLog("🗑️ \(T.self) 삭제: \(items.count)개")
+    /// 한 번에 다 불러와 지우면 라벨(14만 개)처럼 큰 표는 한참 멈춘 것처럼 보인다 — 1만 개씩 불러와 지우고 저장하며 진행률을 올린다.
+    /// 일괄 삭제(context.delete(model:))는 관계 때문에 실패해서 쓰지 않는다
+    private func deleteAllLogged<T: PersistentModel>(_ type: T.Type, context: ModelContext, onProgress: (Double) -> Void) throws {
+        let total = try context.fetchCount(FetchDescriptor<T>())
+        var deleted = 0
+        var descriptor = FetchDescriptor<T>()
+        descriptor.fetchLimit = 10_000
+        while deleted < total {
+            // 지운 건 저장 후 다시 안 나오니 매번 앞에서부터 가져온다
+            let items = try context.fetch(descriptor)
+            if items.isEmpty { break }
+            items.forEach { context.delete($0) }
+            try context.save()
+            deleted += items.count
+            onProgress(Double(min(deleted, total)) / Double(total))
+        }
+        debugLog("🗑️ \(T.self) 삭제: \(deleted)개")
     }
 }

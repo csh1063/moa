@@ -386,23 +386,6 @@ public actor FaceEmbeddingService {
         return result
     }
 
-    private func isBabyFace(in image: CGImage) -> Bool {
-        let request = VNClassifyImageRequest()
-        let handler = VNImageRequestHandler(cgImage: image, options: [:])
-
-        do {
-            try handler.perform([request])
-        } catch {
-            return false
-        }
-
-        let babyIdentifiers: Set<String> = ["baby"]
-
-        return request.results?.contains {
-            babyIdentifiers.contains($0.identifier) && $0.confidence >= 0.25
-        } ?? false
-    }
-
     private nonisolated func isFaceTruncated(_ boundingBox: CGRect) -> Bool {
         let margin: CGFloat = 0.02
         return boundingBox.minX < margin ||
