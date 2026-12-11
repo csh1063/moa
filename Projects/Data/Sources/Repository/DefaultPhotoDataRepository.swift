@@ -50,7 +50,9 @@ public final class DefaultPhotoDataRepository: PhotoDataRepository {
         guard !photos.isEmpty else { return }
 
         let context = ModelContext(container)
-        let existingIds = Set(try context.fetch(FetchDescriptor<PhotoEntity>()).map { $0.localIdentifier })
+        var idDescriptor = FetchDescriptor<PhotoEntity>()
+        idDescriptor.propertiesToFetch = [\.localIdentifier]
+        let existingIds = Set(try context.fetch(idDescriptor).map { $0.localIdentifier })
 
         let batchSize = 500
         var pendingCount = 0
@@ -84,7 +86,7 @@ public final class DefaultPhotoDataRepository: PhotoDataRepository {
     }
 
     /// 분석 결과 저장 — 사진이 없으면 만들고 들어온 값만 갱신, 라벨/얼굴/동물 임베딩은 새 값이 있을 때만 통째로 교체
-    public func saveAndUpdateLabels(photo: Photo, labels: [PhotoLabel]) async throws {
+    public func saveAndUpdateLabels(photo: Photo, labels: [PhotoLabel], marksAnalyzed: Bool) async throws {
         try await Task.detached(priority: .high) { [container] in
             let context = ModelContext(container)
 
@@ -162,7 +164,9 @@ public final class DefaultPhotoDataRepository: PhotoDataRepository {
                 }
             }
 
-            entity.analyzedAt = Date()
+            if marksAnalyzed {
+                entity.analyzedAt = Date()
+            }
             try context.save()
         }.value
     }
@@ -194,7 +198,7 @@ public final class DefaultPhotoDataRepository: PhotoDataRepository {
             fetchDescriptor.fetchOffset = page * pageSize
         }
 
-        return try context.fetch(fetchDescriptor).map { $0.toDomainAll() }
+        return try toDomainWithLabels(context.fetch(fetchDescriptor), context: context)
     }
 
     public func fetchPhotoCount() throws -> Int {
@@ -219,8 +223,9 @@ public final class DefaultPhotoDataRepository: PhotoDataRepository {
 
     public func fetchAnalyzed() throws -> [String] {
         let context = ModelContext(container)
+        // 라벨이 하나도 없으면 분석 안 된 것으로 본다 — 예전 버전이 이미지 로드 실패·주소 저장에도 analyzedAt을 찍어서, 그런 사진이 다시 분석되게 한다
         var fetchDescriptor = FetchDescriptor<PhotoEntity>(
-            predicate: #Predicate { $0.analyzedAt != nil }
+            predicate: #Predicate { $0.analyzedAt != nil && !$0.labels.isEmpty }
         )
         fetchDescriptor.propertiesToFetch = [\.localIdentifier]
         return try context.fetch(fetchDescriptor).map { $0.localIdentifier }
@@ -228,7 +233,7 @@ public final class DefaultPhotoDataRepository: PhotoDataRepository {
 
     public func fetchAnalyzedCount() throws -> Int {
         let context = ModelContext(container)
-        return try context.fetchCount(FetchDescriptor<PhotoEntity>(predicate: #Predicate { $0.analyzedAt != nil }))
+        return try context.fetchCount(FetchDescriptor<PhotoEntity>(predicate: #Predicate { $0.analyzedAt != nil && !$0.labels.isEmpty }))
     }
 
     public func fetchHasCoordinators() throws -> [Photo] {
@@ -299,12 +304,22 @@ public final class DefaultPhotoDataRepository: PhotoDataRepository {
         return album.photos.count
     }
 
-    public func fetchPhotos(from startDate: Date, to endDate: Date) throws -> [Photo] {
+    public func fetchPhotoIdentifiers(from startDate: Date, to endDate: Date) throws -> [String] {
         let context = ModelContext(container)
-        let fetchDescriptor = FetchDescriptor<PhotoEntity>(
+        var fetchDescriptor = FetchDescriptor<PhotoEntity>(
             predicate: #Predicate { $0.createdAt >= startDate && $0.createdAt <= endDate }
         )
-        return try context.fetch(fetchDescriptor).map { $0.toDomain() }
+        fetchDescriptor.propertiesToFetch = [\.localIdentifier]
+        return try context.fetch(fetchDescriptor).map { $0.localIdentifier }
+    }
+
+    public func fetchPhotoIdentifiers(after startDate: Date, through endDate: Date) throws -> [String] {
+        let context = ModelContext(container)
+        var fetchDescriptor = FetchDescriptor<PhotoEntity>(
+            predicate: #Predicate { $0.createdAt > startDate && $0.createdAt <= endDate }
+        )
+        fetchDescriptor.propertiesToFetch = [\.localIdentifier]
+        return try context.fetch(fetchDescriptor).map { $0.localIdentifier }
     }
 
     // 아직 날짜/주소/카테고리 분류를 안 거친 사진 — offset 페이징이라 완료 표시는 순회가 끝난 뒤에
@@ -316,7 +331,7 @@ public final class DefaultPhotoDataRepository: PhotoDataRepository {
         )
         fetchDescriptor.fetchLimit = limit
         fetchDescriptor.fetchOffset = offset
-        return try context.fetch(fetchDescriptor).map { $0.toDomainAll() }
+        return try toDomainWithLabels(context.fetch(fetchDescriptor), context: context)
     }
 
     public func fetchAllForClassification(limit: Int, offset: Int) throws -> [Photo] {
@@ -326,7 +341,7 @@ public final class DefaultPhotoDataRepository: PhotoDataRepository {
         )
         fetchDescriptor.fetchLimit = limit
         fetchDescriptor.fetchOffset = offset
-        return try context.fetch(fetchDescriptor).map { $0.toDomainAll() }
+        return try toDomainWithLabels(context.fetch(fetchDescriptor), context: context)
     }
 
     public func markAlbumsGenerated(identifiers: [String]) throws {
@@ -395,5 +410,29 @@ public final class DefaultPhotoDataRepository: PhotoDataRepository {
         }
 
         try context.save()
+    }
+
+    /// 사진들의 라벨을 한 번에 조회해 붙인다 — 사진마다 labels 관계를 읽으면 사진 수만큼 쿼리가 나간다(N+1). 얼굴 임베딩은 이 조회를 쓰는 곳에서 안 읽어서 뺐다
+    private func toDomainWithLabels(_ entities: [PhotoEntity], context: ModelContext) throws -> [Photo] {
+        var labelsByPhoto: [String: [PhotoLabel]] = [:]
+        // 전체 대상 조회(limit: Int.max)는 수만 장이라 IN 조건이 너무 길어지지 않게 나눠서 조회한다
+        let chunkSize = 500
+        for start in stride(from: 0, to: entities.count, by: chunkSize) {
+            let ids = entities[start..<min(start + chunkSize, entities.count)].map(\.localIdentifier)
+            let descriptor = FetchDescriptor<PhotoLabelEntity>(
+                predicate: #Predicate { label in
+                    label.photo.flatMap { ids.contains($0.localIdentifier) } ?? false
+                }
+            )
+            for label in try context.fetch(descriptor) {
+                guard let photoId = label.photo?.localIdentifier else { continue }
+                labelsByPhoto[photoId, default: []].append(label.toDomain())
+            }
+        }
+        return entities.map { entity in
+            var photo = entity.toDomain()
+            photo.labels = labelsByPhoto[entity.localIdentifier] ?? []
+            return photo
+        }
     }
 }

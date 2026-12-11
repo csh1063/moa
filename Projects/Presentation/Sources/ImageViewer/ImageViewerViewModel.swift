@@ -173,20 +173,11 @@ final class ImageViewerViewModel: BaseViewModel {
             guard currentIndex == index else { return }
         }
         currentPhoto = detail
-//        await loadLabels(by: detail.id)
         if isAction {
             onAction?(.pageChanged(detail.id))
         }
     }
 
-    private func loadLabels(by id: String) async {
-        do {
-            let labels = try await imageUseCase.getLabels(by: id)
-            currentPhoto?.labels = labels
-        } catch {
-            debugLog("labels load error: \(error.localizedDescription)")
-        }
-    }
 }
 
 extension ImageViewerViewModel: ImageLoadable {}

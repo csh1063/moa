@@ -23,8 +23,8 @@ public struct AnalysisEstimate {
     public let photoCount: Int
     public let estimatedSeconds: TimeInterval
 
-    /// 이 기기에서 잰 적 없을 때의 장당 시간 — 디버그 실측(0.2초)보다 출시 빌드가 빠를 걸 감안
-    static let defaultSecondsPerPhoto: Double = 0.15
+    /// 이 기기에서 잰 적 없을 때의 장당 시간 — 실측(iPhone 11 Pro, 사진이 기기에 있을 때) 약 0.11초에 iCloud 받기 여유를 더했다
+    static let defaultSecondsPerPhoto: Double = 0.13
     /// 이보다 적게 분석한 결과는 저장하지 않는다 — 앨범 생성 같은 고정 시간이 장당 시간을 크게 부풀린다
     static let minimumSampleCount = 300
 
@@ -168,7 +168,7 @@ public final class DefaultPhotoAnalysisUseCase: PhotoAnalysisUseCase {
         }
     }
 
-    // 주소 변환
+    // 주소 변환 — 저장은 하되 라벨 분석 끝 표시는 안 한다(marksAnalyzed: false)
     private func addressStream() -> AsyncThrowingStream<ProgressAnalysis, Error> {
         execute { [weak self] in
             AsyncThrowingStream { continuation in
@@ -220,7 +220,8 @@ public final class DefaultPhotoAnalysisUseCase: PhotoAnalysisUseCase {
                                             longitude: koreaPhoto.longitude,
                                             isoCountryCode: address.isoCountryCode,
                                             address: address),
-                                        state: .progress(index/Double(total))
+                                        state: .progress(index/Double(total)),
+                                        marksAnalyzed: false
                                     )
                                 )
 
@@ -269,7 +270,8 @@ public final class DefaultPhotoAnalysisUseCase: PhotoAnalysisUseCase {
                                             longitude: etcPhoto.longitude,
                                             isoCountryCode: isoCountryCode,
                                             address: address),
-                                        state: .progress(index/Double(total))
+                                        state: .progress(index/Double(total)),
+                                        marksAnalyzed: false
                                     )
                                 )
                             } else {
@@ -305,7 +307,8 @@ public final class DefaultPhotoAnalysisUseCase: PhotoAnalysisUseCase {
                                         longitude: photo.longitude,
                                         isoCountryCode: address.isoCountryCode == "" ? "NO":address.isoCountryCode ?? "NO",
                                         address: address),
-                                    state: .progress(index / Double(total))
+                                    state: .progress(index / Double(total)),
+                                    marksAnalyzed: false
                                 )
                             )
 
@@ -335,7 +338,8 @@ public final class DefaultPhotoAnalysisUseCase: PhotoAnalysisUseCase {
                     for try await progress in analysisStream {
                         try await dataRepository.saveAndUpdateLabels(
                             photo: progress.photo,
-                            labels: progress.photo.labels
+                            labels: progress.photo.labels,
+                            marksAnalyzed: progress.marksAnalyzed
                         )
                         continuation.yield(progress)
                     }

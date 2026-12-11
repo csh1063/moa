@@ -19,13 +19,17 @@ public protocol AlbumDataRepository {
     /// 병합 등으로 앨범 상세를 열어둔 채로 서버 쪽 상태(기간/이름 등)가 바뀌었을 수 있을 때, 최신 상태로 다시 조회
     func fetchAlbum(id: UUID) throws -> Album?
     func fetchPhotos(by albumId: UUID) throws -> [Photo]
+    /// 이 종류 앨범마다 사진 id — id만 필요할 때(여행자 연결) 사진을 앨범마다 따로 읽지 않고 한 번에
+    func fetchPhotoIdentifiersByAlbum(from: String) throws -> [UUID: Set<String>]
+    /// 주어진 앨범들의 사진 id — 위와 같고 앨범을 id로 고른다
+    func fetchPhotoIdentifiersByAlbum(ids: [UUID]) throws -> [UUID: Set<String>]
     /// 앨범 사진을 최신순으로 한 페이지씩
     func fetchPhotos(by albumId: UUID, offset: Int, limit: Int) throws -> [Photo]
     /// 앨범 사진 전체(최신순)와 사진마다 속한 앨범 id — 다른 앨범과의 교집합을 그 앨범 전체를 읽지 않고 구할 때
     func fetchPhotosWithMemberships(albumId: UUID) throws -> (photos: [Photo], memberships: [String: Set<UUID>])
-    func fetchFaceBoundingBoxes(clusterId: String) throws -> [String: CGRect]
+    func fetchFaceBoundingBoxes(albumId: UUID) throws -> [String: CGRect]
     /// 대표 사진 후보 미리보기용 — fetchFaceBoundingBoxes와 같은 개념을 동물 앨범에 적용
-    func fetchAnimalBoundingBoxes(clusterId: String) throws -> [String: CGRect]
+    func fetchAnimalBoundingBoxes(albumId: UUID) throws -> [String: CGRect]
     /// 앨범 커버 사진 안의 얼굴/동물 위치 — 셀 목록을 만들 때 여러 앨범을 한 번에 조회한다(위치 못 찾은 앨범은 빠짐)
     func fetchCoverBoundingBoxes(albumIds: [UUID]) throws -> [UUID: CGRect]
     func updateAlbum(album: Album) throws

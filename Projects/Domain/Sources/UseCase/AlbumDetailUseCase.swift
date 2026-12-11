@@ -14,9 +14,9 @@ public protocol AlbumDetailUseCase {
     func fetchPhotos(by albumId: UUID) async throws -> [Photo]
     func fetchPhotos(by albumId: UUID, offset: Int, limit: Int) async throws -> [Photo]
     func fetchPhotosWithMemberships(albumId: UUID) async throws -> (photos: [Photo], memberships: [String: Set<UUID>])
-    func fetchFaceBoundingBoxes(clusterId: String) async throws -> [String: CGRect]
+    func fetchFaceBoundingBoxes(albumId: UUID) async throws -> [String: CGRect]
     /// 대표 사진 후보 미리보기용 — fetchFaceBoundingBoxes와 같은 개념을 동물 앨범에 적용
-    func fetchAnimalBoundingBoxes(clusterId: String) async throws -> [String: CGRect]
+    func fetchAnimalBoundingBoxes(albumId: UUID) async throws -> [String: CGRect]
     func editAlbumName(new name: String, id: UUID) async throws
     /// 사용자가 앨범 대표(커버) 사진을 직접 고른 경우 저장
     func updateCoverPhoto(id: UUID, identifier: String) async throws
@@ -100,12 +100,12 @@ public final class DefaultAlbumDetailUseCase: AlbumDetailUseCase {
         try repository.fetchPhotosWithMemberships(albumId: albumId)
     }
 
-    public func fetchFaceBoundingBoxes(clusterId: String) async throws -> [String: CGRect] {
-        try repository.fetchFaceBoundingBoxes(clusterId: clusterId)
+    public func fetchFaceBoundingBoxes(albumId: UUID) async throws -> [String: CGRect] {
+        try repository.fetchFaceBoundingBoxes(albumId: albumId)
     }
 
-    public func fetchAnimalBoundingBoxes(clusterId: String) async throws -> [String: CGRect] {
-        try repository.fetchAnimalBoundingBoxes(clusterId: clusterId)
+    public func fetchAnimalBoundingBoxes(albumId: UUID) async throws -> [String: CGRect] {
+        try repository.fetchAnimalBoundingBoxes(albumId: albumId)
     }
 
     public func editAlbumName(new name: String, id: UUID) async throws {
@@ -269,21 +269,19 @@ public final class DefaultAlbumDetailUseCase: AlbumDetailUseCase {
     }
 
     public func pruneLinkedFaceAlbums(albumId: UUID) async throws {
-        let remainingPhotoIds = Set(try repository.fetchPhotos(by: albumId).map { $0.localIdentifier })
         let linkedFaceAlbums = try repository.fetchLinkedFaceAlbums(albumId: albumId)
-        let candidates: [(id: UUID, photoIds: Set<String>)] = try linkedFaceAlbums.map { album in
-            (album.id, Set(try repository.fetchPhotos(by: album.id).map { $0.localIdentifier }))
-        }
+        let photoIdsByAlbum = try repository.fetchPhotoIdentifiersByAlbum(ids: [albumId] + linkedFaceAlbums.map(\.id))
+        let remainingPhotoIds = photoIdsByAlbum[albumId] ?? []
+        let candidates: [(id: UUID, photoIds: Set<String>)] = linkedFaceAlbums.map { ($0.id, photoIdsByAlbum[$0.id] ?? []) }
         let keptIds = TravelerLinking.linkedAlbumIds(tripPhotoIds: remainingPhotoIds, candidates: candidates)
         try repository.updateLinkedFaceAlbums(albumId: albumId, faceAlbumIds: keptIds)
     }
 
     public func pruneLinkedAnimalAlbums(albumId: UUID) async throws {
-        let remainingPhotoIds = Set(try repository.fetchPhotos(by: albumId).map { $0.localIdentifier })
         let linkedAnimalAlbums = try repository.fetchLinkedAnimalAlbums(albumId: albumId)
-        let candidates: [(id: UUID, photoIds: Set<String>)] = try linkedAnimalAlbums.map { album in
-            (album.id, Set(try repository.fetchPhotos(by: album.id).map { $0.localIdentifier }))
-        }
+        let photoIdsByAlbum = try repository.fetchPhotoIdentifiersByAlbum(ids: [albumId] + linkedAnimalAlbums.map(\.id))
+        let remainingPhotoIds = photoIdsByAlbum[albumId] ?? []
+        let candidates: [(id: UUID, photoIds: Set<String>)] = linkedAnimalAlbums.map { ($0.id, photoIdsByAlbum[$0.id] ?? []) }
         let keptIds = TravelerLinking.linkedAlbumIds(tripPhotoIds: remainingPhotoIds, candidates: candidates)
         try repository.updateLinkedAnimalAlbums(albumId: albumId, animalAlbumIds: keptIds)
     }
@@ -302,8 +300,7 @@ public final class DefaultAlbumDetailUseCase: AlbumDetailUseCase {
         let ends = [source.endDate, target.endDate].compactMap { $0 }
         guard let mergedStart = starts.min(), let mergedEnd = ends.max() else { return }
 
-        let photosInRange = try photoDataRepository.fetchPhotos(from: mergedStart, to: mergedEnd)
-        let photoIdentifiers = photosInRange.map { $0.localIdentifier }
+        let photoIdentifiers = try photoDataRepository.fetchPhotoIdentifiers(from: mergedStart, to: mergedEnd)
 
         // 이름은 기준 앨범(이 앨범의 메뉴에서 합치기를 누른 쪽) 그대로 — 바치님 확정 규칙
         let displayName = source.displayName
@@ -311,16 +308,15 @@ public final class DefaultAlbumDetailUseCase: AlbumDetailUseCase {
         // 연결된 얼굴/동물 앨범도 기존 것들의 합집합이 아니라, 새로 모인 전체 사진 기준으로 다시 계산
         let mergedPhotoIdSet = Set(photoIdentifiers)
 
-        let faceAlbums = try repository.fetchAll(from: "face")
-        let faceCandidates: [(id: UUID, photoIds: Set<String>)] = try faceAlbums.map { album in
-            (album.id, Set(try repository.fetchPhotos(by: album.id).map { $0.localIdentifier }))
-        }
+        // 후보 순서는 fetchAll 순서(사진 많은 순) 그대로, 사진 id는 종류마다 한 번에 읽는다
+        let facePhotoIdsByAlbum = try repository.fetchPhotoIdentifiersByAlbum(from: "face")
+        let faceCandidates: [(id: UUID, photoIds: Set<String>)] = try repository.fetchAll(from: "face")
+            .map { ($0.id, facePhotoIdsByAlbum[$0.id] ?? []) }
         let linkedFaceAlbumIds = TravelerLinking.linkedAlbumIds(tripPhotoIds: mergedPhotoIdSet, candidates: faceCandidates)
 
-        let animalAlbums = try repository.fetchAll(from: "animal")
-        let animalCandidates: [(id: UUID, photoIds: Set<String>)] = try animalAlbums.map { album in
-            (album.id, Set(try repository.fetchPhotos(by: album.id).map { $0.localIdentifier }))
-        }
+        let animalPhotoIdsByAlbum = try repository.fetchPhotoIdentifiersByAlbum(from: "animal")
+        let animalCandidates: [(id: UUID, photoIds: Set<String>)] = try repository.fetchAll(from: "animal")
+            .map { ($0.id, animalPhotoIdsByAlbum[$0.id] ?? []) }
         let linkedAnimalAlbumIds = TravelerLinking.linkedAlbumIds(tripPhotoIds: mergedPhotoIdSet, candidates: animalCandidates)
 
         try repository.mergeTravelAlbums(

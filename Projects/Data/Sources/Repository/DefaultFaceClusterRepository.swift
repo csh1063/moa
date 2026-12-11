@@ -25,16 +25,24 @@ public final class DefaultFaceClusterRepository: FaceClusterRepository {
     public func clusterAndSaveAlbums(onProgress: @escaping @Sendable (Double) -> Void) async throws {
         let context = ModelContext(container)
 
-        // 1. 얼굴 임베딩 로드 — 같은 사진이면 같은 결과가 나오게 id 순으로 고정
+        // 1. 얼굴 임베딩 로드 — 같은 사진이면 같은 결과가 나오게 순서를 고정
+        let loadStartedAt = Date()
         var embeddingDescriptor = FetchDescriptor<FaceEmbeddingEntity>(
             predicate: #Predicate { $0.hasGlasses == false }
         )
         // 루프에서 하나씩 읽지 않게(N+1) 관계를 미리 당겨온다
         embeddingDescriptor.relationshipKeyPathsForPrefetching = [\.photo, \.cluster]
+        // 클러스터링 결과가 입력 순서에 따라 달라진다 — id는 리셋마다 새로 생겨서 사진 날짜·id·얼굴 위치로 순서를 고정한다.
+        // 정렬 비교 때마다 SwiftData 값을 읽으면 수만 번 읽게 돼서, 키를 한 번씩만 뽑아 두고 정렬한다
         let allEntities = try context.fetch(embeddingDescriptor)
-            .sorted { $0.id.uuidString < $1.id.uuidString }
+            .map { ($0, ($0.photo?.createdAt ?? .distantPast, $0.photo?.localIdentifier ?? "", $0.boundingBoxX, $0.boundingBoxY)) }
+            .sorted { $0.1 < $1.1 }
+            .map(\.0)
 
-        debugLog("📦 [Repository] 총 \(allEntities.count)개 임베딩 로드")
+        debugLog("📦 [Repository] 총 \(allEntities.count)개 임베딩 로드 — 불러오기+정렬 \(String(format: "%.1f", Date().timeIntervalSince(loadStartedAt)))초")
+        #if DEBUG
+        RepositoryFactory.logInferredInverses(container)
+        #endif
 
         guard !allEntities.isEmpty else { return }
 
@@ -53,17 +61,22 @@ public final class DefaultFaceClusterRepository: FaceClusterRepository {
         // 클러스터링 — 남은 임베딩은 최대 3회 재시도 후 전체를 합쳐 최종 병합까지 끝낸 결과
         let embeddings = Array(allEntities.map { $0.toDomain() }.reversed())
         // 진행률: 클러스터링 0~0.9, 앨범 적용 0.9~1
+        let clusterStartedAt = Date()
         let outcome = clusterService.clusterWithLeftoverRetry(embeddings: embeddings) { ratio in
             onProgress(ratio * 0.9)
         }
 
         debugLog("📊 총 \(outcome.clusters.count)개 클러스터 생성 (leftover \(outcome.leftover.count)개)")
+        debugLog("⏱️ [인물] 클러스터링 \(embeddings.count)개 — \(String(format: "%.1f", Date().timeIntervalSince(clusterStartedAt)))초")
+        let applyStartedAt = Date()
 
         let entityById = Dictionary(uniqueKeysWithValues: allEntities.map { ($0.id, $0) })
         var personIndex = try nextAlbumNumber(context: context)
         let dim = 512
 
-        for result in outcome.clusters {
+        // 큰 묶음부터 넣는다 — '기존 앨범 재사용'은 그때까지 만든 앨범 중에서만 찾아서, 작은 묶음이 먼저 앨범이 되면
+        // 같은 사람의 다른 묶음이 큰 앨범 대신 그쪽에 붙는다
+        for result in outcome.clusters.sorted(by: { $0.embeddings.count > $1.embeddings.count }) {
             applyClusterResult(
                 result,
                 context: context,
@@ -79,8 +92,11 @@ public final class DefaultFaceClusterRepository: FaceClusterRepository {
         if existingAlbumCount == 0 {
             renumberAlbums(context: context)
         }
+        debugLog("⏱️ [인물] 앨범 적용 \(outcome.clusters.count)개 — \(String(format: "%.1f", Date().timeIntervalSince(applyStartedAt)))초")
 
+        let saveStartedAt = Date()
         try context.save()
+        debugLog("⏱️ [인물] 저장 — \(String(format: "%.1f", Date().timeIntervalSince(saveStartedAt)))초")
         onProgress(1.0)
     }
 
@@ -151,34 +167,54 @@ public final class DefaultFaceClusterRepository: FaceClusterRepository {
             existingClusters.append(cluster)
         }
 
+        var stepStartedAt = Date()
+        func lap() -> String {
+            defer { stepStartedAt = Date() }
+            return String(format: "%.2f", Date().timeIntervalSince(stepStartedAt))
+        }
+
         var currentPhotoIds = Set(album.photos.map { $0.localIdentifier })
         let excludedPhotoIds = Set(album.clusters.flatMap { $0.excludedPhotoIds })
         var currentEmbeddingIds = Set(cluster.faceEmbeddings.map { $0.id })
+        let prepareTime = lap()
 
+        // 관계 배열은 append 한 번마다 배열 전체를 다시 넣어서, 한 장씩 넣으면 큰 앨범일수록 급격히 느려진다 — 모았다가 한 번에 넣는다
+        var newEmbeddings: [FaceEmbeddingEntity] = []
+        var newPhotos: [PhotoEntity] = []
         for embedding in result.embeddings {
             guard let entity = entityById[embedding.id] else { continue }
-            entity.cluster = cluster
+            // entity.cluster는 여기서 안 넣는다 — 짝 관계라 한 개씩 넣으면 반대쪽 배열도 매번 갱신돼 큰 앨범일수록 급격히 느려진다
             if !currentEmbeddingIds.contains(entity.id) {
-                cluster.faceEmbeddings.append(entity)
+                newEmbeddings.append(entity)
                 currentEmbeddingIds.insert(entity.id)
             }
 
             guard let photo = entity.photo else { continue }
             // 사용자가 "이 앨범에서 제외"한 사진은 전체 재클러스터링에서도 다시 넣지 않는다 (증분 경로와 같은 규칙)
             if !excludedPhotoIds.contains(photo.localIdentifier), !currentPhotoIds.contains(photo.localIdentifier) {
-                album.photos.append(photo)
+                newPhotos.append(photo)
                 currentPhotoIds.insert(photo.localIdentifier)
             }
         }
+        let loopTime = lap()
+        cluster.faceEmbeddings.append(contentsOf: newEmbeddings)
+        // 반대쪽(entity.cluster)은 SwiftData가 짝으로 채운다 — 짝 추론이 안 되는 환경(확인은 iOS 18만)에 대비해 빠진 것만 직접 넣는다
+        let unlinked = newEmbeddings.filter { $0.cluster !== cluster }
+        unlinked.forEach { $0.cluster = cluster }
+        if !unlinked.isEmpty { debugLog("⚠️ [\(album.name)] 짝 자동 연결 안 됨 \(unlinked.count)개 — 직접 연결") }
+        let embeddingAppendTime = lap()
+        album.photos.append(contentsOf: newPhotos)
+        let photoAppendTime = lap()
 
         // 재사용된 클러스터는 새로 합쳐진 멤버 기준으로 centroid 갱신
         updateCentroid(cluster: cluster, dim: dim)
+        let centroidTime = lap()
 
         album.photoCount = album.photos.count
 
         // 대표사진 규칙(직접 고른 것 유지, 아니면 화질 최고)은 AlbumEntity+Cover 참고
         album.refreshCover()
-        debugLog("✅ [\(album.name)] \(album.photoCount)장")
+        debugLog("✅ [\(album.name)] \(album.photoCount)장 — ⏱️ 준비 \(prepareTime)초 / 루프 \(loopTime)초 / 임베딩 넣기(연결 확인 포함) \(embeddingAppendTime)초 / 사진 넣기 \(photoAppendTime)초 / 중심 \(centroidTime)초 / 대표 \(lap())초")
     }
 
     // 새로 계산된 centroid가 기존 클러스터 중 하나와 충분히 비슷하면 그 클러스터를 반환 (없으면 nil)
@@ -195,70 +231,6 @@ public final class DefaultFaceClusterRepository: FaceClusterRepository {
         guard let maxIndex = similarities.indices.max(by: { similarities[$0] < similarities[$1] }) else { return nil }
 
         return similarities[maxIndex] >= threshold ? clusters[maxIndex] : nil
-    }
-
-    // MARK: - 새 임베딩 클러스터 매칭
-
-    /// 새 얼굴 임베딩을 가장 비슷한 기존 클러스터(유사도 0.68 이상)에 붙인다 — 전체 재클러스터링 없이
-    public func matchAndAddNewEmbeddings(embeddingIds: [UUID]) async throws {
-        guard !embeddingIds.isEmpty else { return }
-        debugLog("🔍 새 임베딩 \(embeddingIds.count)개 매칭 시작")
-
-        let context = ModelContext(container)
-
-        let newEntities = try context.fetch(FetchDescriptor<FaceEmbeddingEntity>()).filter {
-            embeddingIds.contains($0.id) && !$0.hasGlasses
-        }
-
-        let allClusters = try context.fetch(FetchDescriptor<ClusterEntity>())
-        guard !allClusters.isEmpty else { return }
-
-        let dim = 512
-        let centroidsFlat: [Float] = allClusters.flatMap { cluster -> [Float] in
-            cluster.centroidData.withUnsafeBytes { ptr in
-                Array(ptr.bindMemory(to: Float.self).prefix(dim))
-            }
-        }
-
-        for entity in newEntities {
-            let embedding: [Float] = entity.embeddingData.withUnsafeBytes { ptr in
-                Array(ptr.bindMemory(to: Float.self).prefix(dim))
-            }
-
-            let similarities = computeSimilarities(
-                embedding: embedding,
-                centroids: centroidsFlat,
-                clusterCount: allClusters.count,
-                dim: dim
-            )
-
-            guard let maxIndex = similarities.indices.max(by: { similarities[$0] < similarities[$1] }) else { continue }
-            let maxSim = similarities[maxIndex]
-            guard maxSim >= 0.68 else { continue }
-
-            let matchedCluster = allClusters[maxIndex]
-
-            if let photoId = entity.photo?.localIdentifier,
-               matchedCluster.excludedPhotoIds.contains(photoId) {
-                debugLog("🚫 제외된 사진 스킵: \(photoId)")
-                continue
-            }
-
-            entity.cluster = matchedCluster
-            matchedCluster.faceEmbeddings.append(entity)
-
-            if let photo = entity.photo, let album = matchedCluster.album {
-                if !album.photos.contains(where: { $0.localIdentifier == photo.localIdentifier }) {
-                    album.photos.append(photo)
-                    album.photoCount = album.photos.count
-                }
-            }
-
-            updateCentroid(cluster: matchedCluster, dim: dim)
-            debugLog("✅ 매칭 성공 (유사도: \(String(format: "%.4f", maxSim)))")
-        }
-
-        try context.save()
     }
 
     // MARK: - 앨범 병합
@@ -294,9 +266,7 @@ public final class DefaultFaceClusterRepository: FaceClusterRepository {
         target.clusters.removeAll()
 
         let existingPhotoIds = Set(source.photos.map { $0.localIdentifier })
-        for photo in target.photos where !existingPhotoIds.contains(photo.localIdentifier) {
-            source.photos.append(photo)
-        }
+        source.photos.append(contentsOf: target.photos.filter { !existingPhotoIds.contains($0.localIdentifier) })
 
         source.name = identity.name
         source.displayName = identity.displayName
@@ -503,15 +473,10 @@ public final class DefaultFaceClusterRepository: FaceClusterRepository {
         let remainingPhotoIds = Set(album.clusters.flatMap { $0.faceEmbeddings.compactMap { $0.photo?.localIdentifier } })
         let photoEntities = Dictionary(uniqueKeysWithValues: album.photos.map { ($0.localIdentifier, $0) })
 
-        for photoId in movingPhotoIds {
-            guard let photo = photoEntities[photoId] else { continue }
-            if !newAlbum.photos.contains(where: { $0.localIdentifier == photoId }) {
-                newAlbum.photos.append(photo)
-            }
-            if !remainingPhotoIds.contains(photoId) {
-                album.photos.removeAll { $0.localIdentifier == photoId }
-            }
-        }
+        // 새 앨범은 방금 만들어 비어 있다 — 한 장씩 넣고 빼면 매번 앨범 전체를 훑어서 모았다가 한 번에 처리한다
+        newAlbum.photos.append(contentsOf: movingPhotoIds.compactMap { photoEntities[$0] })
+        let leavingPhotoIds = movingPhotoIds.subtracting(remainingPhotoIds)
+        album.photos.removeAll { leavingPhotoIds.contains($0.localIdentifier) }
 
         album.photoCount = album.photos.count
         newAlbum.photoCount = newAlbum.photos.count

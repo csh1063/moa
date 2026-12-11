@@ -168,15 +168,15 @@ final class CoverPhotoPreviewViewController: UIViewController {
             circle.configure(name: album.isRenamed ? album.displayName : "", count: album.photoCount)
 
             let isAnimal = album.from == "animal"
-            let clusterId = album.name
+            let albumId = album.id
             let candidateId = candidateId
             let detailUseCase = detailUseCase
             Task { [weak circle] in
                 let boxes: [String: CGRect]
                 if isAnimal {
-                    boxes = (try? await detailUseCase.fetchAnimalBoundingBoxes(clusterId: clusterId)) ?? [:]
+                    boxes = (try? await detailUseCase.fetchAnimalBoundingBoxes(albumId: albumId)) ?? [:]
                 } else {
-                    boxes = (try? await detailUseCase.fetchFaceBoundingBoxes(clusterId: clusterId)) ?? [:]
+                    boxes = (try? await detailUseCase.fetchFaceBoundingBoxes(albumId: albumId)) ?? [:]
                 }
                 let image = await loader.loadCroppedImage(id: candidateId, boundingBox: boxes[candidateId], scale: isAnimal ? 1.0 : 1.3)
                 circle?.setImage(image)

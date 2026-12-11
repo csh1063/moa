@@ -300,8 +300,7 @@ final class ImageViewerViewController: UIViewController {
                 locationLabel.text = components.joined(separator: " ")
                 locationLabel.textColor = .white.withAlphaComponent(0.92)
             }
-            label.isHidden = false
-//            label.text = photoDetail.id + "\n" + photoDetail.labels.map { "\($0.name): \($0.confidence)" }.joined(separator: "\n")
+            label.isHidden = true
         } else {
             label.isHidden = true
             albumBadge.isHidden = false

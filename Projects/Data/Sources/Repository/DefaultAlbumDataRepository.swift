@@ -115,6 +115,24 @@ public final class DefaultAlbumDataRepository: AlbumDataRepository {
             .map { $0.toDomain() }
     }
 
+    public func fetchPhotoIdentifiersByAlbum(from: String) throws -> [UUID: Set<String>] {
+        try photoIdentifiersByAlbum(FetchDescriptor<AlbumEntity>(predicate: #Predicate { $0.from == from }))
+    }
+
+    public func fetchPhotoIdentifiersByAlbum(ids: [UUID]) throws -> [UUID: Set<String>] {
+        guard !ids.isEmpty else { return [:] }
+        return try photoIdentifiersByAlbum(FetchDescriptor<AlbumEntity>(predicate: #Predicate { ids.contains($0.id) }))
+    }
+
+    private func photoIdentifiersByAlbum(_ descriptor: FetchDescriptor<AlbumEntity>) throws -> [UUID: Set<String>] {
+        let context = ModelContext(container)
+        var descriptor = descriptor
+        // 앨범마다 따로 읽으면 여행 28 + 얼굴 52개에서 12초 걸려서(12/11 실측) 사진을 한 번에 당겨온다
+        descriptor.relationshipKeyPathsForPrefetching = [\.photos]
+        let albums = try context.fetch(descriptor)
+        return Dictionary(albums.map { ($0.id, Set($0.photos.map(\.localIdentifier))) }, uniquingKeysWith: { first, _ in first })
+    }
+
     /// 이 앨범 사진을 DB에서 최신순으로 정렬해 읽는 조회
     private func albumPhotosDescriptor(albumId: UUID) -> FetchDescriptor<PhotoEntity> {
         FetchDescriptor<PhotoEntity>(
@@ -141,18 +159,19 @@ public final class DefaultAlbumDataRepository: AlbumDataRepository {
         return (entities.map { $0.toDomain() }, memberships)
     }
 
-    /// 이 인물 앨범 얼굴들의 사진별 boundingBox(정규화, 원점 좌하단) — clusterId는 실제로 album.name
-    public func fetchFaceBoundingBoxes(clusterId: String) throws -> [String: CGRect] {
+    /// 이 인물 앨범 얼굴들의 사진별 boundingBox(정규화, 원점 좌하단)
+    public func fetchFaceBoundingBoxes(albumId: UUID) throws -> [String: CGRect] {
 
+        // 이 앨범의 묶음에 달린 것만 읽는다 — 전체를 읽어 하나씩 비교하면 앨범 크기와 상관없이 느리다.
+        // 내부 이름은 겹칠 수 있어서(이름 바꾼 앨범 + 번호 다시 매기기) id로 찾는다
         let context = ModelContext(container)
-        let fetchDescriptor = FetchDescriptor<FaceEmbeddingEntity>()
-
-        let entities = try context.fetch(fetchDescriptor)
+        let fetchDescriptor = FetchDescriptor<AlbumEntity>(predicate: #Predicate { $0.id == albumId })
+        let albums = try context.fetch(fetchDescriptor)
+        let entities = albums.flatMap { $0.clusters.flatMap(\.faceEmbeddings) }
 
         var result: [String: CGRect] = [:]
         for entity in entities {
-            guard entity.cluster?.album?.name == clusterId,
-                  let localIdentifier = entity.photo?.localIdentifier else { continue }
+            guard let localIdentifier = entity.photo?.localIdentifier else { continue }
             result[localIdentifier] = CGRect(
                 x: entity.boundingBoxX,
                 y: entity.boundingBoxY,
@@ -163,17 +182,18 @@ public final class DefaultAlbumDataRepository: AlbumDataRepository {
         return result
     }
 
-    public func fetchAnimalBoundingBoxes(clusterId: String) throws -> [String: CGRect] {
+    public func fetchAnimalBoundingBoxes(albumId: UUID) throws -> [String: CGRect] {
 
+        // 이 앨범의 묶음에 달린 것만 읽는다 — 전체를 읽어 하나씩 비교하면 앨범 크기와 상관없이 느리다.
+        // 내부 이름은 겹칠 수 있어서(이름 바꾼 앨범 + 번호 다시 매기기) id로 찾는다
         let context = ModelContext(container)
-        let fetchDescriptor = FetchDescriptor<AnimalEmbeddingEntity>()
-
-        let entities = try context.fetch(fetchDescriptor)
+        let fetchDescriptor = FetchDescriptor<AlbumEntity>(predicate: #Predicate { $0.id == albumId })
+        let albums = try context.fetch(fetchDescriptor)
+        let entities = albums.flatMap { $0.animalClusters.flatMap(\.animalEmbeddings) }
 
         var result: [String: CGRect] = [:]
         for entity in entities {
-            guard entity.cluster?.album?.name == clusterId,
-                  let localIdentifier = entity.photo?.localIdentifier else { continue }
+            guard let localIdentifier = entity.photo?.localIdentifier else { continue }
             result[localIdentifier] = CGRect(
                 x: entity.boundingBoxX,
                 y: entity.boundingBoxY,
@@ -188,22 +208,32 @@ public final class DefaultAlbumDataRepository: AlbumDataRepository {
     public func fetchCoverBoundingBoxes(albumIds: [UUID]) throws -> [UUID: CGRect] {
         guard !albumIds.isEmpty else { return [:] }
         let context = ModelContext(container)
-        let fetchDescriptor = FetchDescriptor<AlbumEntity>(predicate: #Predicate { albumIds.contains($0.id) })
+        let albums = try context.fetch(FetchDescriptor<AlbumEntity>(predicate: #Predicate { albumIds.contains($0.id) }))
+        let coverByAlbum: [UUID: String] = Dictionary(
+            albums.compactMap { album in album.coverPhotoIdentifier.map { (album.id, $0) } },
+            uniquingKeysWith: { first, _ in first }
+        )
+        guard !coverByAlbum.isEmpty else { return [:] }
+
+        // 앨범의 얼굴을 전부 꺼내 대표 사진과 비교하면 모든 임베딩을 읽게 돼서, 대표 사진 쪽에서 그 사진의 얼굴·동물만 읽는다
+        let coverIds = Array(Set(coverByAlbum.values))
+        var photoDescriptor = FetchDescriptor<PhotoEntity>(predicate: #Predicate { coverIds.contains($0.localIdentifier) })
+        photoDescriptor.relationshipKeyPathsForPrefetching = [\.faceEmbeddings, \.animalEmbeddings]
+        let photosById = Dictionary(
+            try context.fetch(photoDescriptor).map { ($0.localIdentifier, $0) },
+            uniquingKeysWith: { first, _ in first }
+        )
 
         var boxes: [UUID: CGRect] = [:]
-        for album in try context.fetch(fetchDescriptor) {
-            guard let cover = album.coverPhotoIdentifier else { continue }
-
-            if let face = album.clusters.lazy
-                .compactMap({ $0.faceEmbeddings.first { $0.photo?.localIdentifier == cover } })
-                .first {
-                boxes[album.id] = CGRect(x: face.boundingBoxX, y: face.boundingBoxY,
-                                         width: face.boundingBoxWidth, height: face.boundingBoxHeight)
-            } else if let animal = album.animalClusters.lazy
-                .compactMap({ $0.animalEmbeddings.first { $0.photo?.localIdentifier == cover } })
-                .first {
-                boxes[album.id] = CGRect(x: animal.boundingBoxX, y: animal.boundingBoxY,
-                                         width: animal.boundingBoxWidth, height: animal.boundingBoxHeight)
+        for (albumId, cover) in coverByAlbum {
+            guard let photo = photosById[cover] else { continue }
+            // 한 사진에 여러 사람·동물이 있을 수 있어서 이 앨범에 묶인 것을 고른다
+            if let face = photo.faceEmbeddings.first(where: { $0.cluster?.album?.id == albumId }) {
+                boxes[albumId] = CGRect(x: face.boundingBoxX, y: face.boundingBoxY,
+                                        width: face.boundingBoxWidth, height: face.boundingBoxHeight)
+            } else if let animal = photo.animalEmbeddings.first(where: { $0.cluster?.album?.id == albumId }) {
+                boxes[albumId] = CGRect(x: animal.boundingBoxX, y: animal.boundingBoxY,
+                                        width: animal.boundingBoxWidth, height: animal.boundingBoxHeight)
             }
         }
         return boxes
@@ -317,8 +347,9 @@ public final class DefaultAlbumDataRepository: AlbumDataRepository {
 
         let fetchedPhotos = try context.fetch(photoDescriptor)
 
-        // 앨범의 기존 사진 전체 대신, 추가할 사진 쪽 albums 관계로 중복을 확인한다(큰 앨범에서 훨씬 빠르다)
-        let uniqueNewPhotos = fetchedPhotos.filter { photo in !photo.albums.contains { $0.id == albumId } }
+        // 아래 append가 어차피 album.photos를 불러오니 그걸로 한 번에 거른다 — 사진마다 photo.albums를 조회하면 사진 수만큼 쿼리가 나간다
+        let existingIds = Set(album.photos.map(\.localIdentifier))
+        let uniqueNewPhotos = fetchedPhotos.filter { !existingIds.contains($0.localIdentifier) }
 
         guard !uniqueNewPhotos.isEmpty else { return }
 
@@ -521,41 +552,41 @@ public final class DefaultAlbumDataRepository: AlbumDataRepository {
 
         let albums = try context.fetch(FetchDescriptor<AlbumEntity>())
 
-        // 테이블 단위로 통째로 지우는 작업이라 더 잘게 쪼갤 신호가 없다 — 단계 하나가 끝날 때마다 진행률을 올린다
-        let steps: [() throws -> Void] = [
-            {
+        // 단계마다 진행률을 올리고, 나눠 지우는 단계는 묶음마다 그 단계 안에서도 올린다(라벨 14만 개 단계가 멈춘 것처럼 보이지 않게)
+        let steps: [(_ onStepProgress: (Double) -> Void) throws -> Void] = [
+            { _ in
                 albums.forEach { $0.photos.removeAll() }
                 try context.save()
             },
             // cascade로 같이 지워지기 전에 자식부터 지워서 삭제 개수가 로그에 맞게 찍히게 한다
-            { try self.deleteAllLogged(AlbumKeywordEntity.self, context: context) },
-            { try self.deleteAllLogged(ClusterEntity.self, context: context) },
-            { try self.deleteAllLogged(AnimalClusterEntity.self, context: context) },
-            {
+            { try self.deleteAllLogged(AlbumKeywordEntity.self, context: context, onProgress: $0) },
+            { try self.deleteAllLogged(ClusterEntity.self, context: context, onProgress: $0) },
+            { try self.deleteAllLogged(AnimalClusterEntity.self, context: context, onProgress: $0) },
+            { _ in
                 debugLog("🗑️ AlbumEntity 삭제: \(albums.count)개")
                 albums.forEach { context.delete($0) }
                 try context.save()
             },
             // cascade로 같이 지워지기 전에 자식부터 지운다
-            { try self.deleteAllLogged(PhotoLabelEntity.self, context: context) },
-            { try self.deleteAllLogged(FaceEmbeddingEntity.self, context: context) },
-            { try self.deleteAllLogged(AnimalEmbeddingEntity.self, context: context) },
-            { try self.deleteAllLogged(PhotoEntity.self, context: context) },
-            { try self.deleteAllLogged(ClusterBlacklistEntity.self, context: context) },
-            { try self.deleteAllLogged(AnimalClusterBlacklistEntity.self, context: context) },
+            { try self.deleteAllLogged(PhotoLabelEntity.self, context: context, onProgress: $0) },
+            { try self.deleteAllLogged(FaceEmbeddingEntity.self, context: context, onProgress: $0) },
+            { try self.deleteAllLogged(AnimalEmbeddingEntity.self, context: context, onProgress: $0) },
+            { try self.deleteAllLogged(PhotoEntity.self, context: context, onProgress: $0) },
+            { try self.deleteAllLogged(ClusterBlacklistEntity.self, context: context, onProgress: $0) },
+            { try self.deleteAllLogged(AnimalClusterBlacklistEntity.self, context: context, onProgress: $0) },
             // 직접 추가한 "자주가는 동네"는 사용자 설정이라 초기화해도 남긴다 — 자동 측정분만 지운다
-            {
+            { _ in
                 try context.delete(model: HomeZoneEntity.self, where: #Predicate { $0.isManual == false })
                 try context.save()
             },
-            {
+            { _ in
                 try self.syncAlbums()
                 self.incrementalVacuum()
             }
         ]
 
         for (index, step) in steps.enumerated() {
-            try step()
+            try step { fraction in onProgress((Double(index) + fraction) / Double(steps.count)) }
             onProgress(Double(index + 1) / Double(steps.count))
         }
     }
@@ -642,10 +673,22 @@ public final class DefaultAlbumDataRepository: AlbumDataRepository {
     }
 
     // 타입 단위 일괄 삭제는 필수 역관계가 있으면 실패해서 하나씩 지운다
-    private func deleteAllLogged<T: PersistentModel>(_ type: T.Type, context: ModelContext) throws {
-        let items = try context.fetch(FetchDescriptor<T>())
-        items.forEach { context.delete($0) }
-        try context.save()
-        debugLog("🗑️ \(T.self) 삭제: \(items.count)개")
+    /// 한 번에 다 불러와 지우면 라벨(14만 개)처럼 큰 표는 한참 멈춘 것처럼 보인다 — 1만 개씩 불러와 지우고 저장하며 진행률을 올린다.
+    /// 일괄 삭제(context.delete(model:))는 관계 때문에 실패해서 쓰지 않는다
+    private func deleteAllLogged<T: PersistentModel>(_ type: T.Type, context: ModelContext, onProgress: (Double) -> Void) throws {
+        let total = try context.fetchCount(FetchDescriptor<T>())
+        var deleted = 0
+        var descriptor = FetchDescriptor<T>()
+        descriptor.fetchLimit = 10_000
+        while deleted < total {
+            // 지운 건 저장 후 다시 안 나오니 매번 앞에서부터 가져온다
+            let items = try context.fetch(descriptor)
+            if items.isEmpty { break }
+            items.forEach { context.delete($0) }
+            try context.save()
+            deleted += items.count
+            onProgress(Double(min(deleted, total)) / Double(total))
+        }
+        debugLog("🗑️ \(T.self) 삭제: \(deleted)개")
     }
 }
