@@ -40,15 +40,3 @@ Projects/
 의존 방향: `App → Presentation → Domain ← Data`
 
 분석은 주소 트랙(지오코딩 → 여행·지역 앨범)과 라벨 트랙(이미지 분류·임베딩 → 인물·분류·비슷한 사진 앨범)이 동시에 진행되고, 데이터가 준비되는 대로 앨범이 만들어집니다.
-
-## 시작하기
-
-요구 사항: Xcode 최신 버전, [Tuist](https://tuist.dev) 4.x(`mise`로 설치)
-
-```bash
-mise exec -- tuist install
-mise exec -- tuist generate
-open Projects.xcworkspace
-```
-
-`.xcodeproj`/`.xcworkspace`는 커밋하지 않습니다. 파일을 추가하거나 `Project.swift`를 바꾸면 `tuist generate`를 다시 실행합니다.
