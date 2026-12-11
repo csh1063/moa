@@ -14,9 +14,9 @@ public protocol AlbumDetailUseCase {
     func fetchPhotos(by albumId: UUID) async throws -> [Photo]
     func fetchPhotos(by albumId: UUID, offset: Int, limit: Int) async throws -> [Photo]
     func fetchPhotosWithMemberships(albumId: UUID) async throws -> (photos: [Photo], memberships: [String: Set<UUID>])
-    func fetchFaceBoundingBoxes(clusterId: String) async throws -> [String: CGRect]
+    func fetchFaceBoundingBoxes(albumId: UUID) async throws -> [String: CGRect]
     /// 대표 사진 후보 미리보기용 — fetchFaceBoundingBoxes와 같은 개념을 동물 앨범에 적용
-    func fetchAnimalBoundingBoxes(clusterId: String) async throws -> [String: CGRect]
+    func fetchAnimalBoundingBoxes(albumId: UUID) async throws -> [String: CGRect]
     func editAlbumName(new name: String, id: UUID) async throws
     /// 사용자가 앨범 대표(커버) 사진을 직접 고른 경우 저장
     func updateCoverPhoto(id: UUID, identifier: String) async throws
@@ -100,12 +100,12 @@ public final class DefaultAlbumDetailUseCase: AlbumDetailUseCase {
         try repository.fetchPhotosWithMemberships(albumId: albumId)
     }
 
-    public func fetchFaceBoundingBoxes(clusterId: String) async throws -> [String: CGRect] {
-        try repository.fetchFaceBoundingBoxes(clusterId: clusterId)
+    public func fetchFaceBoundingBoxes(albumId: UUID) async throws -> [String: CGRect] {
+        try repository.fetchFaceBoundingBoxes(albumId: albumId)
     }
 
-    public func fetchAnimalBoundingBoxes(clusterId: String) async throws -> [String: CGRect] {
-        try repository.fetchAnimalBoundingBoxes(clusterId: clusterId)
+    public func fetchAnimalBoundingBoxes(albumId: UUID) async throws -> [String: CGRect] {
+        try repository.fetchAnimalBoundingBoxes(albumId: albumId)
     }
 
     public func editAlbumName(new name: String, id: UUID) async throws {

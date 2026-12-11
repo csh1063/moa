@@ -173,7 +173,9 @@ final class ImageViewerViewModel: BaseViewModel {
             guard currentIndex == index else { return }
         }
         currentPhoto = detail
-//        await loadLabels(by: detail.id)
+        #if DEBUG
+        await loadLabels(by: detail.id)  // 디버그 전용 — 뷰어 위에 라벨 점수 표시
+        #endif
         if isAction {
             onAction?(.pageChanged(detail.id))
         }
@@ -182,6 +184,8 @@ final class ImageViewerViewModel: BaseViewModel {
     private func loadLabels(by id: String) async {
         do {
             let labels = try await imageUseCase.getLabels(by: id)
+            // 빠르게 넘기는 중이면 지난 사진 라벨은 버린다
+            guard currentPhoto?.id == id else { return }
             currentPhoto?.labels = labels
         } catch {
             debugLog("labels load error: \(error.localizedDescription)")

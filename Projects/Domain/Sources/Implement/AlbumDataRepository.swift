@@ -23,9 +23,9 @@ public protocol AlbumDataRepository {
     func fetchPhotos(by albumId: UUID, offset: Int, limit: Int) throws -> [Photo]
     /// 앨범 사진 전체(최신순)와 사진마다 속한 앨범 id — 다른 앨범과의 교집합을 그 앨범 전체를 읽지 않고 구할 때
     func fetchPhotosWithMemberships(albumId: UUID) throws -> (photos: [Photo], memberships: [String: Set<UUID>])
-    func fetchFaceBoundingBoxes(clusterId: String) throws -> [String: CGRect]
+    func fetchFaceBoundingBoxes(albumId: UUID) throws -> [String: CGRect]
     /// 대표 사진 후보 미리보기용 — fetchFaceBoundingBoxes와 같은 개념을 동물 앨범에 적용
-    func fetchAnimalBoundingBoxes(clusterId: String) throws -> [String: CGRect]
+    func fetchAnimalBoundingBoxes(albumId: UUID) throws -> [String: CGRect]
     /// 앨범 커버 사진 안의 얼굴/동물 위치 — 셀 목록을 만들 때 여러 앨범을 한 번에 조회한다(위치 못 찾은 앨범은 빠짐)
     func fetchCoverBoundingBoxes(albumIds: [UUID]) throws -> [UUID: CGRect]
     func updateAlbum(album: Album) throws

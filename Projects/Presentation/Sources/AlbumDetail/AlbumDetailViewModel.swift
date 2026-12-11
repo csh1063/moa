@@ -9,6 +9,9 @@
 import UIKit
 import Combine
 import Domain
+#if DEBUG
+import Vision
+#endif
 
 enum AlbumDetailViewModelAction {
     case options(album: Album)
@@ -237,6 +240,40 @@ public final class AlbumDetailViewModel: BaseViewModel {
         }
     }
 
+    #if DEBUG
+    /// 임시 확인용 — 동물 상자 영역만 사진 분류(VNClassifyImageRequest)에 넣어 동물별 dog/cat 점수를 찍는다.
+    /// 사진마다 상자 하나만 본다(한 사진에 이 앨범 동물이 둘이면 하나만)
+    private func logAnimalRegionClassification(boxes: [String: CGRect]) async {
+        debugLog("🧪 [영역 분류] 시작 — 동물 \(boxes.count)개")
+        for (id, box) in boxes.sorted(by: { $0.key < $1.key }) {
+            // 분석 때와 같은 방식(cgImage, 방향 정보 없이)으로 읽어야 상자 좌표가 맞는다
+            let loaded: CGImage? = try? await imageUseCase.loadImage(id: id, type: .specialSize(CGSize(width: 1024, height: 1024))).cgImage
+            guard let cgImage = loaded else {
+                debugLog("🧪 [영역 분류] 불러오기 실패 / \(id)")
+                continue
+            }
+            let region = box.intersection(CGRect(x: 0, y: 0, width: 1, height: 1))
+            let line: String = await Task.detached {
+                let request = VNClassifyImageRequest()
+                request.regionOfInterest = region
+                do {
+                    try VNImageRequestHandler(cgImage: cgImage, options: [:]).perform([request])
+                } catch {
+                    return "실패 \(error.localizedDescription)"
+                }
+                let results = request.results ?? []
+                let score = { (name: String) in results.first { $0.identifier == name }?.confidence ?? 0 }
+                let top = results.sorted { $0.confidence > $1.confidence }.prefix(4)
+                    .map { "\($0.identifier) \(String(format: "%.2f", $0.confidence))" }.joined(separator: ", ")
+                let verdict = score("dog") > score("cat") ? "dog" : (score("cat") > score("dog") ? "cat" : "-")
+                return "판단 \(verdict) / dog \(String(format: "%.2f", score("dog"))) cat \(String(format: "%.2f", score("cat"))) / 상위: \(top)"
+            }.value
+            debugLog("🧪 [영역 분류] \(line) / \(id)")
+        }
+        debugLog("🧪 [영역 분류] 끝")
+    }
+    #endif
+
     /// boundingBox는 Vision 정규화 좌표(원점 좌하단, 0~1) 기준
     private func crop(_ image: CGImage, to boundingBox: CGRect) -> CGImage? {
         let width = CGFloat(image.width)
@@ -399,14 +436,23 @@ public final class AlbumDetailViewModel: BaseViewModel {
             debugLog("⏱️ [앨범 상세] 사진 \(photos.count)장 읽기 — \(String(format: "%.2f", Date().timeIntervalSince(loadStartedAt)))초")
             // 셀이 바로 얼굴 크롭을 요청하므로 사진 목록보다 먼저 채운다
             if isFaceAlbum {
-                faceBoundingBoxes = try await detailUseCase.fetchFaceBoundingBoxes(clusterId: currentAlbum.name)
+                faceBoundingBoxes = try await detailUseCase.fetchFaceBoundingBoxes(albumId: currentAlbum.id)
             }
+            #if DEBUG
+            // 임시 확인용 — 반려동물 앨범의 동물 위치(로그는 Data 쪽에서 찍힘). 확인 끝나면 삭제
+            if isAnimalAlbum {
+                faceBoundingBoxes = try await detailUseCase.fetchAnimalBoundingBoxes(albumId: currentAlbum.id)
+            }
+            #endif
             // 날짜순 그리드를 먼저 보여주고 분류순은 그 뒤에 계산한다
             self.photos = photos
             self.photoDetails = photos.map {
                 PhotoDetail(id: $0.localIdentifier, createdDate: $0.createdAt, photo: $0)
             }
             isLoading = false
+            #if DEBUG
+            if isAnimalAlbum { await logAnimalRegionClassification(boxes: faceBoundingBoxes) }  // 임시 확인용 — 확인 끝나면 삭제
+            #endif
 
             if isTravelAlbum {
                 let linkedFaceAlbums = try await detailUseCase.fetchLinkedFaceAlbums(albumId: currentAlbum.id)
