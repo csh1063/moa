@@ -115,6 +115,24 @@ public final class DefaultAlbumDataRepository: AlbumDataRepository {
             .map { $0.toDomain() }
     }
 
+    public func fetchPhotoIdentifiersByAlbum(from: String) throws -> [UUID: Set<String>] {
+        try photoIdentifiersByAlbum(FetchDescriptor<AlbumEntity>(predicate: #Predicate { $0.from == from }))
+    }
+
+    public func fetchPhotoIdentifiersByAlbum(ids: [UUID]) throws -> [UUID: Set<String>] {
+        guard !ids.isEmpty else { return [:] }
+        return try photoIdentifiersByAlbum(FetchDescriptor<AlbumEntity>(predicate: #Predicate { ids.contains($0.id) }))
+    }
+
+    private func photoIdentifiersByAlbum(_ descriptor: FetchDescriptor<AlbumEntity>) throws -> [UUID: Set<String>] {
+        let context = ModelContext(container)
+        var descriptor = descriptor
+        // 앨범마다 따로 읽으면 여행 28 + 얼굴 52개에서 12초 걸려서(12/11 실측) 사진을 한 번에 당겨온다
+        descriptor.relationshipKeyPathsForPrefetching = [\.photos]
+        let albums = try context.fetch(descriptor)
+        return Dictionary(albums.map { ($0.id, Set($0.photos.map(\.localIdentifier))) }, uniquingKeysWith: { first, _ in first })
+    }
+
     /// 이 앨범 사진을 DB에서 최신순으로 정렬해 읽는 조회
     private func albumPhotosDescriptor(albumId: UUID) -> FetchDescriptor<PhotoEntity> {
         FetchDescriptor<PhotoEntity>(
@@ -150,9 +168,6 @@ public final class DefaultAlbumDataRepository: AlbumDataRepository {
         let fetchDescriptor = FetchDescriptor<AlbumEntity>(predicate: #Predicate { $0.id == albumId })
         let albums = try context.fetch(fetchDescriptor)
         let entities = albums.flatMap { $0.clusters.flatMap(\.faceEmbeddings) }
-        #if DEBUG
-        logFaceAlbumInspection(albums)  // 임시 확인용 — 확인 끝나면 삭제
-        #endif
 
         var result: [String: CGRect] = [:]
         for entity in entities {
@@ -167,62 +182,6 @@ public final class DefaultAlbumDataRepository: AlbumDataRepository {
         return result
     }
 
-    #if DEBUG
-    /// 임시 확인용 — 인물 앨범을 열면 얼굴마다 묶음 중심과의 유사도·품질을 찍는다(유사도 낮은 순, 대표 사진 표시)
-    private func logFaceAlbumInspection(_ albums: [AlbumEntity]) {
-        func floats(_ data: Data) -> [Float] { data.withUnsafeBytes { Array($0.bindMemory(to: Float.self)) } }
-        func cosine(_ a: [Float], _ b: [Float]) -> Float {
-            let n = min(a.count, b.count)
-            var dot: Float = 0, na: Float = 0, nb: Float = 0
-            for i in 0..<n { dot += a[i] * b[i]; na += a[i] * a[i]; nb += b[i] * b[i] }
-            return na > 0 && nb > 0 ? dot / (na.squareRoot() * nb.squareRoot()) : 0
-        }
-        let dateFormat = DateFormatter()
-        dateFormat.dateFormat = "yyyy-MM-dd HH:mm"
-        for album in albums {
-            debugLog("🔍 [얼굴 확인] \(album.name)(\(album.displayName)) 사진 \(album.photoCount)장 / 묶음 \(album.clusters.count)개 / 대표 \(album.coverPhotoIdentifier ?? "-")")
-            for (index, cluster) in album.clusters.enumerated() {
-                let centroid = floats(cluster.centroidData)
-                let rows = cluster.faceEmbeddings.map { face in (face, cosine(floats(face.embeddingData), centroid)) }
-                    .sorted { $0.1 < $1.1 }
-                debugLog("🔍 [얼굴 확인]  묶음 \(index + 1) — 얼굴 \(rows.count)개")
-                for (face, sim) in rows {
-                    let isCover = face.photo?.localIdentifier == album.coverPhotoIdentifier ? " ⭐️대표" : ""
-                    let date = face.photo.map { dateFormat.string(from: $0.createdAt) } ?? "-"
-                    debugLog("🔍 [얼굴 확인]   유사도 \(String(format: "%.3f", sim)) / 품질 \(String(format: "%.2f", face.captureQuality)) / 크기 \(String(format: "%.2f×%.2f", face.boundingBoxWidth, face.boundingBoxHeight)) / 안경 \(face.hasGlasses) / \(date) / \(face.photo?.localIdentifier ?? "-")\(isCover)")
-                }
-            }
-        }
-    }
-
-    /// 임시 확인용 — 반려동물 앨범을 열면 동물마다 묶음 중심과의 유사도·종·탐지 신뢰도를 찍는다(유사도 낮은 순, 대표는 신뢰도 최고)
-    private func logAnimalAlbumInspection(_ albums: [AlbumEntity]) {
-        func floats(_ data: Data) -> [Float] { data.withUnsafeBytes { Array($0.bindMemory(to: Float.self)) } }
-        func cosine(_ a: [Float], _ b: [Float]) -> Float {
-            let n = min(a.count, b.count)
-            var dot: Float = 0, na: Float = 0, nb: Float = 0
-            for i in 0..<n { dot += a[i] * b[i]; na += a[i] * a[i]; nb += b[i] * b[i] }
-            return na > 0 && nb > 0 ? dot / (na.squareRoot() * nb.squareRoot()) : 0
-        }
-        let dateFormat = DateFormatter()
-        dateFormat.dateFormat = "yyyy-MM-dd HH:mm"
-        for album in albums {
-            debugLog("🔍 [동물 확인] \(album.name)(\(album.displayName)) 사진 \(album.photoCount)장 / 묶음 \(album.animalClusters.count)개 / 대표 \(album.coverPhotoIdentifier ?? "-")")
-            for (index, cluster) in album.animalClusters.enumerated() {
-                let centroid = floats(cluster.centroidData)
-                let rows = cluster.animalEmbeddings.map { animal in (animal, cosine(floats(animal.embeddingData), centroid)) }
-                    .sorted { $0.1 < $1.1 }
-                debugLog("🔍 [동물 확인]  묶음 \(index + 1) — 동물 \(rows.count)개")
-                for (animal, sim) in rows {
-                    let isCover = animal.photo?.localIdentifier == album.coverPhotoIdentifier ? " ⭐️대표" : ""
-                    let date = animal.photo.map { dateFormat.string(from: $0.createdAt) } ?? "-"
-                    debugLog("🔍 [동물 확인]   유사도 \(String(format: "%.3f", sim)) / 종 \(animal.species) / 탐지 신뢰도 \(String(format: "%.2f", animal.detectionConfidence)) / 크기 \(String(format: "%.2f×%.2f", animal.boundingBoxWidth, animal.boundingBoxHeight)) / \(date) / \(animal.photo?.localIdentifier ?? "-")\(isCover)")
-                }
-            }
-        }
-    }
-    #endif
-
     public func fetchAnimalBoundingBoxes(albumId: UUID) throws -> [String: CGRect] {
 
         // 이 앨범의 묶음에 달린 것만 읽는다 — 전체를 읽어 하나씩 비교하면 앨범 크기와 상관없이 느리다.
@@ -231,9 +190,6 @@ public final class DefaultAlbumDataRepository: AlbumDataRepository {
         let fetchDescriptor = FetchDescriptor<AlbumEntity>(predicate: #Predicate { $0.id == albumId })
         let albums = try context.fetch(fetchDescriptor)
         let entities = albums.flatMap { $0.animalClusters.flatMap(\.animalEmbeddings) }
-        #if DEBUG
-        logAnimalAlbumInspection(albums)  // 임시 확인용 — 확인 끝나면 삭제
-        #endif
 
         var result: [String: CGRect] = [:]
         for entity in entities {
@@ -252,22 +208,32 @@ public final class DefaultAlbumDataRepository: AlbumDataRepository {
     public func fetchCoverBoundingBoxes(albumIds: [UUID]) throws -> [UUID: CGRect] {
         guard !albumIds.isEmpty else { return [:] }
         let context = ModelContext(container)
-        let fetchDescriptor = FetchDescriptor<AlbumEntity>(predicate: #Predicate { albumIds.contains($0.id) })
+        let albums = try context.fetch(FetchDescriptor<AlbumEntity>(predicate: #Predicate { albumIds.contains($0.id) }))
+        let coverByAlbum: [UUID: String] = Dictionary(
+            albums.compactMap { album in album.coverPhotoIdentifier.map { (album.id, $0) } },
+            uniquingKeysWith: { first, _ in first }
+        )
+        guard !coverByAlbum.isEmpty else { return [:] }
+
+        // 앨범의 얼굴을 전부 꺼내 대표 사진과 비교하면 모든 임베딩을 읽게 돼서, 대표 사진 쪽에서 그 사진의 얼굴·동물만 읽는다
+        let coverIds = Array(Set(coverByAlbum.values))
+        var photoDescriptor = FetchDescriptor<PhotoEntity>(predicate: #Predicate { coverIds.contains($0.localIdentifier) })
+        photoDescriptor.relationshipKeyPathsForPrefetching = [\.faceEmbeddings, \.animalEmbeddings]
+        let photosById = Dictionary(
+            try context.fetch(photoDescriptor).map { ($0.localIdentifier, $0) },
+            uniquingKeysWith: { first, _ in first }
+        )
 
         var boxes: [UUID: CGRect] = [:]
-        for album in try context.fetch(fetchDescriptor) {
-            guard let cover = album.coverPhotoIdentifier else { continue }
-
-            if let face = album.clusters.lazy
-                .compactMap({ $0.faceEmbeddings.first { $0.photo?.localIdentifier == cover } })
-                .first {
-                boxes[album.id] = CGRect(x: face.boundingBoxX, y: face.boundingBoxY,
-                                         width: face.boundingBoxWidth, height: face.boundingBoxHeight)
-            } else if let animal = album.animalClusters.lazy
-                .compactMap({ $0.animalEmbeddings.first { $0.photo?.localIdentifier == cover } })
-                .first {
-                boxes[album.id] = CGRect(x: animal.boundingBoxX, y: animal.boundingBoxY,
-                                         width: animal.boundingBoxWidth, height: animal.boundingBoxHeight)
+        for (albumId, cover) in coverByAlbum {
+            guard let photo = photosById[cover] else { continue }
+            // 한 사진에 여러 사람·동물이 있을 수 있어서 이 앨범에 묶인 것을 고른다
+            if let face = photo.faceEmbeddings.first(where: { $0.cluster?.album?.id == albumId }) {
+                boxes[albumId] = CGRect(x: face.boundingBoxX, y: face.boundingBoxY,
+                                        width: face.boundingBoxWidth, height: face.boundingBoxHeight)
+            } else if let animal = photo.animalEmbeddings.first(where: { $0.cluster?.album?.id == albumId }) {
+                boxes[albumId] = CGRect(x: animal.boundingBoxX, y: animal.boundingBoxY,
+                                        width: animal.boundingBoxWidth, height: animal.boundingBoxHeight)
             }
         }
         return boxes

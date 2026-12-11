@@ -72,7 +72,7 @@ public struct ClusteringConfig {
     public static let animalDefault = ClusteringConfig(
         similarityThreshold: 0.64,
         minimumClusterSize: 2,
-        minimumMergedClusterSize: 10,
+        minimumMergedClusterSize: 5,
         minimumClusterQuality: 0.60,
         maxIterations: 3,
         mergeThreshold: 0.60,

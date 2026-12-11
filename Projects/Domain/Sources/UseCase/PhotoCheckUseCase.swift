@@ -41,7 +41,7 @@ public class DefaultPhotoCheckUseCase: PhotoCheckUseCase {
                         return
                     }
 
-                    let libraryIds = Set(try await photoLibraryRepository.fetchPhotos().photos.map {$0.localIdentifier})
+                    let libraryIds = Set(try await photoLibraryRepository.fetchPhotoIds())
                     let countPerPage = 1000
                     let maxPage = Double(photoCount) / Double(countPerPage)
 

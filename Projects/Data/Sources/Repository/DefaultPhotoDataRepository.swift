@@ -50,7 +50,9 @@ public final class DefaultPhotoDataRepository: PhotoDataRepository {
         guard !photos.isEmpty else { return }
 
         let context = ModelContext(container)
-        let existingIds = Set(try context.fetch(FetchDescriptor<PhotoEntity>()).map { $0.localIdentifier })
+        var idDescriptor = FetchDescriptor<PhotoEntity>()
+        idDescriptor.propertiesToFetch = [\.localIdentifier]
+        let existingIds = Set(try context.fetch(idDescriptor).map { $0.localIdentifier })
 
         let batchSize = 500
         var pendingCount = 0
@@ -302,12 +304,22 @@ public final class DefaultPhotoDataRepository: PhotoDataRepository {
         return album.photos.count
     }
 
-    public func fetchPhotos(from startDate: Date, to endDate: Date) throws -> [Photo] {
+    public func fetchPhotoIdentifiers(from startDate: Date, to endDate: Date) throws -> [String] {
         let context = ModelContext(container)
-        let fetchDescriptor = FetchDescriptor<PhotoEntity>(
+        var fetchDescriptor = FetchDescriptor<PhotoEntity>(
             predicate: #Predicate { $0.createdAt >= startDate && $0.createdAt <= endDate }
         )
-        return try context.fetch(fetchDescriptor).map { $0.toDomain() }
+        fetchDescriptor.propertiesToFetch = [\.localIdentifier]
+        return try context.fetch(fetchDescriptor).map { $0.localIdentifier }
+    }
+
+    public func fetchPhotoIdentifiers(after startDate: Date, through endDate: Date) throws -> [String] {
+        let context = ModelContext(container)
+        var fetchDescriptor = FetchDescriptor<PhotoEntity>(
+            predicate: #Predicate { $0.createdAt > startDate && $0.createdAt <= endDate }
+        )
+        fetchDescriptor.propertiesToFetch = [\.localIdentifier]
+        return try context.fetch(fetchDescriptor).map { $0.localIdentifier }
     }
 
     // 아직 날짜/주소/카테고리 분류를 안 거친 사진 — offset 페이징이라 완료 표시는 순회가 끝난 뒤에

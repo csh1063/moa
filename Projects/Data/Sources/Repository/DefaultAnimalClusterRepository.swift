@@ -51,24 +51,14 @@ public final class DefaultAnimalClusterRepository: AnimalClusterRepository {
 
         var existingClusters = try context.fetch(FetchDescriptor<AnimalClusterEntity>())
 
-        // 개와 고양이는 같은 개체일 수 없어서 종별로 따로 클러스터링한다(재시도도 종별로)
+        // 개/고양이를 나누지 않고 한꺼번에 묶는다 — 나누면 흰 개·흰 고양이처럼 종 판단이 틀린 것끼리 엉뚱한 앨범이 생겼다(12/11 실측)
+        // 진행률: 클러스터링 0~0.9, 앨범 적용 0.9~1
         let embeddings = Array(allEntities.map { $0.toDomain() }.reversed())
-        let dogEmbeddings = embeddings.filter { $0.species == .dog }
-        let catEmbeddings = embeddings.filter { $0.species == .cat }
-
-        // 진행률: 개/고양이를 임베딩 수 비율로 나눠 0~0.9, 앨범 적용 0.9~1
-        let totalCount = max(embeddings.count, 1)
-        let dogWeight = Double(dogEmbeddings.count) / Double(totalCount)
-        let catWeight = Double(catEmbeddings.count) / Double(totalCount)
-
-        let dogOutcome = clusterService.clusterWithLeftoverRetry(embeddings: dogEmbeddings) { ratio in
-            onProgress(ratio * dogWeight * 0.9)
+        let outcome = clusterService.clusterWithLeftoverRetry(embeddings: embeddings) { ratio in
+            onProgress(ratio * 0.9)
         }
-        let catOutcome = clusterService.clusterWithLeftoverRetry(embeddings: catEmbeddings) { ratio in
-            onProgress((dogWeight + ratio * catWeight) * 0.9)
-        }
-        let clusterResults = dogOutcome.clusters + catOutcome.clusters
-        let leftoverCount = dogOutcome.leftover.count + catOutcome.leftover.count
+        let clusterResults = outcome.clusters
+        let leftoverCount = outcome.leftover.count
 
         debugLog("📊 총 \(clusterResults.count)개 클러스터 생성 (leftover \(leftoverCount)개)")
 
@@ -121,7 +111,6 @@ public final class DefaultAnimalClusterRepository: AnimalClusterRepository {
         animalIndex: inout Int,
         dim: Int
     ) {
-        guard let resultSpecies = result.embeddings.first?.species else { return }
         let embeddingIds = Set(result.embeddings.map { $0.id })
 
         let isBlacklisted = blacklistSets.contains { blacklistSet in
@@ -136,10 +125,7 @@ public final class DefaultAnimalClusterRepository: AnimalClusterRepository {
         let cluster: AnimalClusterEntity
         let album: AlbumEntity
 
-        // 기존 클러스터 재사용 매칭도 같은 종끼리만 비교한다
-        let sameSpeciesExistingClusters = existingClusters.filter { species(of: $0) == resultSpecies.rawValue }
-
-        if let matched = findMatchingCluster(centroid: result.centroid, in: sameSpeciesExistingClusters, dim: dim),
+        if let matched = findMatchingCluster(centroid: result.centroid, in: existingClusters, dim: dim),
            let matchedAlbum = matched.album {
             cluster = matched
             album = matchedAlbum
@@ -202,11 +188,6 @@ public final class DefaultAnimalClusterRepository: AnimalClusterRepository {
         // 대표사진 규칙(직접 고른 것 유지, 아니면 화질 최고)은 AlbumEntity+Cover 참고
         album.refreshCover()
         debugLog("✅ [\(album.name)] \(album.photoCount)장")
-    }
-
-    /// 클러스터를 구성하는 임베딩들의 종 — 종별로 분리해서 클러스터링하므로 클러스터 안은 항상 단일 종이다
-    private func species(of cluster: AnimalClusterEntity) -> String? {
-        cluster.animalEmbeddings.first?.species
     }
 
     private func findMatchingCluster(centroid: [Float], in clusters: [AnimalClusterEntity], dim: Int, threshold: Float = 0.68) -> AnimalClusterEntity? {

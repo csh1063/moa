@@ -35,7 +35,7 @@ final class AnalysisBadgeView: UIView {
     private let pulseRing1 = CAShapeLayer()
     private let pulseRing2 = CAShapeLayer()
 
-    // "완료" 상태일 때만 core 왼쪽에 나타나는 라벨 — 평소엔 폭 0으로 숨겨져 있다.
+    // "완료" 상태일 때만 core 오른쪽(탭바 쪽)에 나타나는 라벨 — 평소엔 폭 0으로 숨겨져 있다.
     private let completedLabel: UILabel = {
         let label = UILabel()
         label.text = String(localized: "완료", bundle: .module)
@@ -58,7 +58,7 @@ final class AnalysisBadgeView: UIView {
 
     required init?(coder: NSCoder) { fatalError() }
 
-    // "완료" 라벨이 나타나도 크기가 안 바뀌게 고정 — 원은 오른쪽 끝, 라벨은 그 왼쪽
+    // "완료" 라벨이 나타나도 크기가 안 바뀌게 고정 — 배지가 화면 왼쪽이라 원은 왼쪽 끝, 라벨은 그 오른쪽
     override var intrinsicContentSize: CGSize {
         CGSize(width: 98, height: 40)
     }
@@ -73,7 +73,7 @@ final class AnalysisBadgeView: UIView {
         coreCircle.addSubview(iconView)
 
         coreCircle.snp.makeConstraints { make in
-            make.trailing.centerY.equalTo(self)
+            make.leading.centerY.equalTo(self)
             make.width.height.equalTo(40)
         }
 
@@ -83,7 +83,7 @@ final class AnalysisBadgeView: UIView {
         }
 
         completedLabel.snp.makeConstraints { make in
-            make.trailing.equalTo(coreCircle.snp.leading).offset(-6)
+            make.leading.equalTo(coreCircle.snp.trailing).offset(6)
             make.centerY.equalTo(self)
         }
     }

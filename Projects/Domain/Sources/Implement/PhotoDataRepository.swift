@@ -36,8 +36,10 @@ public protocol PhotoDataRepository {
     func fetchSyncPhotoCount(byAlbum localIdentifier: UUID) throws -> Int
     /// 여러 장을 한 번에 지운다 — 영향받는 앨범마다 한 번만 정리하고 저장한다
     func deleteBatch(identifiers: [String]) throws
-    /// 날짜 범위(양끝 포함) 안의 사진 전체 — 위치 유무와 상관없이
-    func fetchPhotos(from startDate: Date, to endDate: Date) throws -> [Photo]
+    /// 날짜 범위(양끝 포함) 안의 사진 id — 위치 유무와 상관없이
+    func fetchPhotoIdentifiers(from startDate: Date, to endDate: Date) throws -> [String]
+    /// 시작 시각은 빼고(startDate 초과) 끝 시각까지 포함한 사진 id — 이미 있는 기간 뒤로 이어 붙일 때
+    func fetchPhotoIdentifiers(after startDate: Date, through endDate: Date) throws -> [String]
 }
 
 extension PhotoDataRepository {

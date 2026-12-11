@@ -9,9 +9,6 @@
 import UIKit
 import Combine
 import Domain
-#if DEBUG
-import Vision
-#endif
 
 enum AlbumDetailViewModelAction {
     case options(album: Album)
@@ -145,7 +142,6 @@ public final class AlbumDetailViewModel: BaseViewModel {
     private var cancellables = Set<AnyCancellable>()
 
     /// 얼굴 앨범 디버깅용: 사진 id별 이 앨범에 묶이게 한 얼굴의 boundingBox
-    private var faceBoundingBoxes: [String: CGRect] = [:]
     var isFaceAlbum: Bool { album?.from == "face" }
     var isAnimalAlbum: Bool { album?.from == "animal" }
     var isTravelAlbum: Bool { album?.from == "travel" }
@@ -226,78 +222,6 @@ public final class AlbumDetailViewModel: BaseViewModel {
         }
     }
 
-    /// 얼굴 앨범 디버깅용: 전체 사진이 아니라 이 앨범에 묶이게 한 얼굴 부분만 크롭해서 반환
-    func loadFaceImage(id: String, size: CGSize) async -> UIImage? {
-        guard let boundingBox = faceBoundingBoxes[id] else {
-            return await loadImage(id: id, size: size)
-        }
-        do {
-            guard let cgImage: CGImage = try await imageUseCase.loadImage(id: id, type: .specialSize(size)).cgImage,
-                  let cropped = crop(cgImage, to: boundingBox) else { return nil }
-            return UIImage(cgImage: cropped)
-        } catch {
-            return nil
-        }
-    }
-
-    #if DEBUG
-    /// 임시 확인용 — 동물 상자 영역만 사진 분류(VNClassifyImageRequest)에 넣어 동물별 dog/cat 점수를 찍는다.
-    /// 사진마다 상자 하나만 본다(한 사진에 이 앨범 동물이 둘이면 하나만)
-    private func logAnimalRegionClassification(boxes: [String: CGRect]) async {
-        debugLog("🧪 [영역 분류] 시작 — 동물 \(boxes.count)개")
-        for (id, box) in boxes.sorted(by: { $0.key < $1.key }) {
-            // 분석 때와 같은 방식(cgImage, 방향 정보 없이)으로 읽어야 상자 좌표가 맞는다
-            let loaded: CGImage? = try? await imageUseCase.loadImage(id: id, type: .specialSize(CGSize(width: 1024, height: 1024))).cgImage
-            guard let cgImage = loaded else {
-                debugLog("🧪 [영역 분류] 불러오기 실패 / \(id)")
-                continue
-            }
-            let region = box.intersection(CGRect(x: 0, y: 0, width: 1, height: 1))
-            let line: String = await Task.detached {
-                let request = VNClassifyImageRequest()
-                request.regionOfInterest = region
-                do {
-                    try VNImageRequestHandler(cgImage: cgImage, options: [:]).perform([request])
-                } catch {
-                    return "실패 \(error.localizedDescription)"
-                }
-                let results = request.results ?? []
-                let score = { (name: String) in results.first { $0.identifier == name }?.confidence ?? 0 }
-                let top = results.sorted { $0.confidence > $1.confidence }.prefix(4)
-                    .map { "\($0.identifier) \(String(format: "%.2f", $0.confidence))" }.joined(separator: ", ")
-                let verdict = score("dog") > score("cat") ? "dog" : (score("cat") > score("dog") ? "cat" : "-")
-                return "판단 \(verdict) / dog \(String(format: "%.2f", score("dog"))) cat \(String(format: "%.2f", score("cat"))) / 상위: \(top)"
-            }.value
-            debugLog("🧪 [영역 분류] \(line) / \(id)")
-        }
-        debugLog("🧪 [영역 분류] 끝")
-    }
-    #endif
-
-    /// boundingBox는 Vision 정규화 좌표(원점 좌하단, 0~1) 기준
-    private func crop(_ image: CGImage, to boundingBox: CGRect) -> CGImage? {
-        let width = CGFloat(image.width)
-        let height = CGFloat(image.height)
-
-        let scale: CGFloat = 1.1
-        let expandedWidth = boundingBox.width * scale
-        let expandedHeight = boundingBox.height * scale
-        let expandedX = boundingBox.minX - (expandedWidth - boundingBox.width) / 2
-        let expandedY = boundingBox.minY - (expandedHeight - boundingBox.height) / 2
-
-        let clampedX = max(0, expandedX)
-        let clampedY = max(0, expandedY)
-        let clampedWidth = min(expandedWidth, 1.0 - clampedX)
-        let clampedHeight = min(expandedHeight, 1.0 - clampedY)
-
-        let rect = CGRect(
-            x: clampedX * width,
-            y: (1.0 - clampedY - clampedHeight) * height,
-            width: clampedWidth * width,
-            height: clampedHeight * height
-        )
-        return image.cropping(to: rect)
-    }
 
     private func bind() {
         input.sink { [weak self] input in
@@ -434,25 +358,12 @@ public final class AlbumDetailViewModel: BaseViewModel {
             let photos = try await detailUseCase.fetchPhotos(by: currentAlbum.id, offset: 0, limit: loadCount)
             hasMorePhotos = photos.count == loadCount
             debugLog("⏱️ [앨범 상세] 사진 \(photos.count)장 읽기 — \(String(format: "%.2f", Date().timeIntervalSince(loadStartedAt)))초")
-            // 셀이 바로 얼굴 크롭을 요청하므로 사진 목록보다 먼저 채운다
-            if isFaceAlbum {
-                faceBoundingBoxes = try await detailUseCase.fetchFaceBoundingBoxes(albumId: currentAlbum.id)
-            }
-            #if DEBUG
-            // 임시 확인용 — 반려동물 앨범의 동물 위치(로그는 Data 쪽에서 찍힘). 확인 끝나면 삭제
-            if isAnimalAlbum {
-                faceBoundingBoxes = try await detailUseCase.fetchAnimalBoundingBoxes(albumId: currentAlbum.id)
-            }
-            #endif
             // 날짜순 그리드를 먼저 보여주고 분류순은 그 뒤에 계산한다
             self.photos = photos
             self.photoDetails = photos.map {
                 PhotoDetail(id: $0.localIdentifier, createdDate: $0.createdAt, photo: $0)
             }
             isLoading = false
-            #if DEBUG
-            if isAnimalAlbum { await logAnimalRegionClassification(boxes: faceBoundingBoxes) }  // 임시 확인용 — 확인 끝나면 삭제
-            #endif
 
             if isTravelAlbum {
                 let linkedFaceAlbums = try await detailUseCase.fetchLinkedFaceAlbums(albumId: currentAlbum.id)
@@ -762,17 +673,6 @@ public final class AlbumDetailViewModel: BaseViewModel {
 extension AlbumDetailViewModel: ImageLoadable {}
 
 /// 얼굴 앨범 디버깅용: 전체 사진 대신 얼굴 크롭 이미지를 반환하는 로더
-struct FaceAlbumImageLoader: ImageLoadable {
-    private let viewModel: AlbumDetailViewModel
-
-    init(viewModel: AlbumDetailViewModel) {
-        self.viewModel = viewModel
-    }
-
-    func loadImage(id: String, size: CGSize) async -> UIImage? {
-        await viewModel.loadFaceImage(id: id, size: size)
-    }
-}
 
 extension AlbumDetailViewModel: AlbumDetailViewModelDelegate {
     func save(name: String) {
