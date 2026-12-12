@@ -30,33 +30,33 @@ struct CategoryAlbumCellViewModel: AlbumCellViewModel {
         self.photoCount = album.photoCount
         self.album = album
 
-        // album.name == 카테고리 key
+        // album.name == PhotoCategoriesRule.json의 한글 키(로케일 무관)
         switch album.name {
-        case "food":
-            systemIconName = "lucide_utensils"
+        case "사람":
+            systemIconName = "lucide_user_round"
             iconColor = Theme.primary
-        case "nature":
-            systemIconName = "lucide_leaf"
-            iconColor = Theme.positive
-        case "city":
-            systemIconName = "lucide_building_2"
+        case "여행":
+            systemIconName = "lucide_tickets"
             iconColor = Theme.secondary
-        case "event":
-            systemIconName = "lucide_star"
-            iconColor = Theme.accent
-        case "animal":
+        case "자연":
+            systemIconName = "lucide_trees"
+            iconColor = Theme.positive
+        case "음식":
+            systemIconName = "lucide_bowl_chopsticks"
+            iconColor = Theme.warning
+        case "동물":
             systemIconName = "lucide_paw_print"
             iconColor = UIColor("#A0784E")
-        case "text_document":
-            systemIconName = "lucide_file_text"
-            iconColor = Theme.textSecondary
-        case "sports":
-            systemIconName = "lucide_activity"
-            iconColor = Theme.warning
-        case "vehicle":
-            systemIconName = "lucide_car"
-            iconColor = UIColor("#6B7AFF")
-        case "video":
+        case "특별한 날":
+            systemIconName = "lucide_party_popper"
+            iconColor = UIColor("#EE7BB0")
+        case "공간":
+            systemIconName = "lucide_armchair"
+            iconColor = UIColor("#9B8AFB")
+        case "문서와 쿠폰":
+            systemIconName = "lucide_square_dashed_text"
+            iconColor = UIColor("#8E9AAF")
+        case "video":   // 영상 앨범(from "video")은 영어 이름으로 만든다
             systemIconName = "lucide_video"
             iconColor = UIColor("#3A3A3C")
         default:

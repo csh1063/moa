@@ -63,7 +63,7 @@ final class AlbumAnalysisSheet: UIViewController {
     }()
 
     private let photoRow = ProgressRow(icon: "lucide_image_plus", title: String(localized: "사진 분석 중", bundle: .module))
-    private let albumRow = ProgressRow(icon: "lucide_layers", title: String(localized: "앨범 생성 중", bundle: .module))
+    private let albumRow = ProgressRow(icon: "lucide_book_image", title: String(localized: "앨범 생성 중", bundle: .module))
 
     // MARK: - 자세히 체크리스트
 

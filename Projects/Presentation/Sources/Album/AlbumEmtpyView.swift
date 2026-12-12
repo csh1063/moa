@@ -59,7 +59,7 @@ final class AlbumEmtpyView: UIView {
     private var progressiveView = UIView(backgroundColor: Theme.surface)
     private var coverView = UIView(backgroundColor: Theme.surfaceCool)
     private var iconImageView: UIImageView = {
-        let icon = UIImage(named: "lucide_layers", in: .module, with: nil)?.withRenderingMode(.alwaysTemplate)
+        let icon = UIImage(named: "lucide_book_image", in: .module, with: nil)?.withRenderingMode(.alwaysTemplate)
         let imageView = UIImageView(image: icon)
         imageView.tintColor = Theme.secondary
         return imageView

@@ -77,7 +77,7 @@ final class TabbarCoordinator: BaseCoordinator {
         let myPage = myPageCoordinator.startAndReturn()
 
         self.tabbarViewController?.setTabBarItem("lucide_images", vc: photo, title: String(localized: "사진첩", bundle: .module))
-        self.tabbarViewController?.setTabBarItem("lucide_layers", vc: album, title: String(localized: "앨범", bundle: .module))
+        self.tabbarViewController?.setTabBarItem("lucide_book_image", vc: album, title: String(localized: "앨범", bundle: .module))
         self.tabbarViewController?.setTabBarItem("lucide_settings", vc: myPage, title: String(localized: "설정", bundle: .module))
 
         let controllers = [photo,
