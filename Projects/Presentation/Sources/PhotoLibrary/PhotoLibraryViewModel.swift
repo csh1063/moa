@@ -23,6 +23,8 @@ public final class PhotoLibraryViewModel: BaseViewModel {
         case refresh
         case permission
         case selectItem(id: String)
+        /// 뷰어 휴지통 — 사진 앱에서 지우고, 지워지면 onDeleted(뷰어에서 빼기) + 그리드에서도 뺀다
+        case deleteFromViewer(id: String, onDeleted: () -> Void)
     }
 
     public struct Output {
@@ -40,6 +42,8 @@ public final class PhotoLibraryViewModel: BaseViewModel {
     @Published private var errorMessage: String?
 
     private var photoDetails: [PhotoDetail] = []
+    /// 마지막으로 읽은 사진첩 — 지운 사진을 빼고 다시 그릴 때 다시 읽지 않으려고 들고 있는다
+    private var libraryPhotos: [PhotoInAlbum] = []
     private var isRefresh: Bool = false
 
     private let input = PassthroughSubject<Input, Never>()
@@ -132,7 +136,40 @@ public final class PhotoLibraryViewModel: BaseViewModel {
             if let index = self.photoDetails.firstIndex(where: {$0.id == id}) {
                 self.onAction?(.selectPhoto(self.photoDetails, index: index))
             }
+        case .deleteFromViewer(let id, let onDeleted):
+            showDeleteAlert(id: id, onDeleted: onDeleted)
         }
+    }
+
+    /// 분석한 사진이면 모아 앨범에서도 빠진다는 걸 같이 알린다
+    private func showDeleteAlert(id: String, onDeleted: @escaping () -> Void) {
+        let isAnalyzed = libraryPhotos.first { $0.localIdentifier == id }.map { !$0.isUnanalysis && !$0.isVideo } ?? false
+        let message = isAnalyzed
+            ? String(localized: "애플 사진 앱에서 삭제할까요?\n모아 앨범에서도 모두 빠져요", bundle: .module)
+            : String(localized: "애플 사진 앱에서 삭제할까요?", bundle: .module)
+        showAlert(
+            title: String(localized: "사진 삭제", bundle: .module),
+            message: message,
+            buttons: [
+                AlertButtonConfig(title: String(localized: "취소", bundle: .module), style: .cancel, action: nil),
+                AlertButtonConfig(title: String(localized: "애플 사진 앱에서 삭제", bundle: .module), style: .destructive) { [weak self] in
+                    Task { await self?.delete(id: id, onDeleted: onDeleted) }
+                }
+            ]
+        )
+    }
+
+    private func delete(id: String, onDeleted: () -> Void) async {
+        do {
+            try await useCase.deletePhotos(ids: [id])
+        } catch {
+            // 사진 앱 확인창에서 취소한 경우도 여기로 온다 — 아무것도 안 바뀐다
+            return
+        }
+        onDeleted()
+        libraryPhotos.removeAll { $0.localIdentifier == id }
+        totalCount = max(0, totalCount - 1)
+        publish(libraryPhotos)
     }
 
     private func loadPhoto() async {
@@ -147,36 +184,43 @@ public final class PhotoLibraryViewModel: BaseViewModel {
             if isRefresh {
                 self.isLoading = true
             }
+            // 🧪 측정용(메인 이미지 늦게 뜨는 원인) — 결과 받으면 지운다
+            debugLog("🧪 [메인 이미지] 사진첩 읽기 시작, 시각 \(String(format: "%.2f", ProcessInfo.processInfo.systemUptime))")
             let photoList = try await self.useCase.fetchPhoto()
-
-            self.photoDetails = photoList.photos.map {
-                PhotoDetail(id: $0.localIdentifier, createdDate: $0.createdDate, photo: $0.photo, isVideo: $0.isVideo)
-            }
-//            self.photoMap = Dictionary(uniqueKeysWithValues: photoList.photos.compactMap{$0.photo}.map { ($0.localIdentifier, $0) })
-            let formatter = DateFormatter()
-            formatter.dateFormat = String(localized: "yyyy년 MM월", bundle: .module)
-            formatter.locale = Locale(identifier: "ko_KR")
-            let grouped = Dictionary(grouping: photoList.photos) { photo in
-                photo.createdDate.map { formatter.string(from: $0) } ?? String(localized: "날짜 없음", bundle: .module)
-            }
+            let publishStart = Date()
+            self.libraryPhotos = photoList.photos
             self.totalCount = photoList.totalCount
-            self.photos = Dictionary(uniqueKeysWithValues: grouped.map { key, values in
-                (
-                    PhotoHeader(title: key, count: values.count),
-                    values.map {
-                        PhotoCellItemViewModel(
-                            localIdentifier: $0.localIdentifier,
-                            isUnanalysis: $0.isUnanalysis,
-                            isVideo: $0.isVideo
-                        )
-                    }
-                )
-            })
-
+            publish(photoList.photos)
+            debugLog("🧪 [메인 이미지] 사진첩 \(photoList.photos.count)장 메인에서 반영 \(String(format: "%.2f", Date().timeIntervalSince(publishStart)))초, 끝난 시각 \(String(format: "%.2f", ProcessInfo.processInfo.systemUptime))")
             self.hasNext = photoList.hasNext
         } catch {
 
         }
+    }
+
+    /// 월별로 묶어 그리드에 반영 — 처음 읽을 때와 사진을 지운 뒤 같이 쓴다
+    private func publish(_ libraryPhotos: [PhotoInAlbum]) {
+        self.photoDetails = libraryPhotos.map {
+            PhotoDetail(id: $0.localIdentifier, createdDate: $0.createdDate, photo: $0.photo, mediaKind: $0.mediaKind)
+        }
+        let formatter = DateFormatter()
+        formatter.dateFormat = String(localized: "yyyy년 MM월", bundle: .module)
+        formatter.locale = Locale(identifier: "ko_KR")
+        let grouped = Dictionary(grouping: libraryPhotos) { photo in
+            photo.createdDate.map { formatter.string(from: $0) } ?? String(localized: "날짜 없음", bundle: .module)
+        }
+        self.photos = Dictionary(uniqueKeysWithValues: grouped.map { key, values in
+            (
+                PhotoHeader(title: key, count: values.count),
+                values.map {
+                    PhotoCellItemViewModel(
+                        localIdentifier: $0.localIdentifier,
+                        isUnanalysis: $0.isUnanalysis,
+                        mediaKind: $0.mediaKind
+                    )
+                }
+            )
+        })
     }
 }
 

@@ -25,6 +25,8 @@ final class LocationMapViewModel: BaseViewModel {
         case selectCluster(id: String)
         /// 팬/줌이 끝날 때의 줌 레벨 — 구간(tier)이 바뀔 때만 다시 클러스터링한다
         case zoomLevelChanged(Double)
+        /// 뷰어 휴지통 — 사진 앱에서 지우고, 지워지면 onDeleted(뷰어에서 빼기) + 지도 묶음도 다시 계산
+        case deleteFromViewer(id: String, onDeleted: () -> Void)
     }
 
     struct Output {
@@ -45,12 +47,14 @@ final class LocationMapViewModel: BaseViewModel {
 
     private let photoMapUseCase: PhotoMapUseCase
     private let imageUseCase: PhotoImageUseCase
+    private let libraryUseCase: PhotoLibraryUseCase
 
     private var cancellables = Set<AnyCancellable>()
 
-    init(photoMapUseCase: PhotoMapUseCase, imageUseCase: PhotoImageUseCase) {
+    init(photoMapUseCase: PhotoMapUseCase, imageUseCase: PhotoImageUseCase, libraryUseCase: PhotoLibraryUseCase) {
         self.photoMapUseCase = photoMapUseCase
         self.imageUseCase = imageUseCase
+        self.libraryUseCase = libraryUseCase
 
         super.init()
 
@@ -87,10 +91,36 @@ final class LocationMapViewModel: BaseViewModel {
         case .selectCluster(let id):
             guard let cluster = clusters.first(where: { $0.id == id }) else { return }
             let photoDetails = cluster.photos.map {
-                PhotoDetail(id: $0.localIdentifier, createdDate: $0.createdAt, photo: $0, isVideo: $0.isVideo)
+                PhotoDetail(id: $0.localIdentifier, createdDate: $0.createdAt, photo: $0)
             }
             onAction?(.selectPhoto(photoDetails, index: 0))
+        case .deleteFromViewer(let id, let onDeleted):
+            // 지도 사진은 위치를 읽은(분석한) 사진뿐이라 모아 앨범에서도 빠진다는 문구를 항상 같이
+            showAlert(
+                title: String(localized: "사진 삭제", bundle: .module),
+                message: String(localized: "애플 사진 앱에서 삭제할까요?\n모아 앨범에서도 모두 빠져요", bundle: .module),
+                buttons: [
+                    AlertButtonConfig(title: String(localized: "취소", bundle: .module), style: .cancel, action: nil),
+                    AlertButtonConfig(title: String(localized: "애플 사진 앱에서 삭제", bundle: .module), style: .destructive) { [weak self] in
+                        Task { await self?.delete(id: id, onDeleted: onDeleted) }
+                    }
+                ]
+            )
         }
+    }
+
+    private func delete(id: String, onDeleted: () -> Void) async {
+        do {
+            try await libraryUseCase.deletePhotos(ids: [id])
+        } catch {
+            // 사진 앱 확인창에서 취소한 경우도 여기로 온다 — 아무것도 안 바뀐다
+            return
+        }
+        onDeleted()
+        photos.removeAll { $0.localIdentifier == id }
+        // 같은 줌 구간이어도 장수·대표가 바뀌었으니 다시 묶는다
+        currentTier = nil
+        recluster(zoomLevel: latestZoomLevel ?? 10)
     }
 
     private func loadPhotos() async {

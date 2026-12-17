@@ -67,10 +67,16 @@ public final class AlbumListDIContainer {
             photoDataRepository: photoDataRepository
         )
 
-        return LocationMapViewModel(photoMapUseCase: photoMapUseCase, imageUseCase: imageUseCase)
+        let libraryUseCase = DefaultPhotoLibraryUseCase(
+            repository: photoLibraryRepository,
+            dataRepository: photoDataRepository,
+            albumDataRepository: albumDataRepository
+        )
+
+        return LocationMapViewModel(photoMapUseCase: photoMapUseCase, imageUseCase: imageUseCase, libraryUseCase: libraryUseCase)
     }
 
-    func makeImageViewerViewModel(photoDetails: [PhotoDetail], index: Int) -> ImageViewerViewModel {
+    func makeImageViewerViewModel(photoDetails: [PhotoDetail], index: Int, canDelete: Bool = false) -> ImageViewerViewModel {
 
         let imageUseCase = DefaultImageViewerUseCase(
             repository: photoLibraryRepository,
@@ -80,7 +86,8 @@ public final class AlbumListDIContainer {
 
         return ImageViewerViewModel(photoDetails: photoDetails,
                                     initialIndex: index,
-                                    imageUseCase: imageUseCase)
+                                    imageUseCase: imageUseCase,
+                                    canDelete: canDelete)
     }
 
     func makeLibraryAlbumImportUseCase() -> LibraryAlbumImportUseCase {

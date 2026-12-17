@@ -109,7 +109,10 @@ final class PhotoLibraryViewController: BaseViewController {
         output.photos
             .receive(on: DispatchQueue.main)
             .sink { [weak self] photos in
+                // 🧪 측정용(메인 이미지 늦게 뜨는 원인) — 결과 받으면 지운다
+                let start = Date()
                 self?.applySnapshot(with: photos)
+                debugLog("🧪 [메인 이미지] 사진첩 그리드 \(photos.values.map(\.count).reduce(0, +))칸 반영 \(String(format: "%.2f", Date().timeIntervalSince(start)))초, 끝난 시각 \(String(format: "%.2f", ProcessInfo.processInfo.systemUptime))")
             }
             .store(in: &cancellables)
 

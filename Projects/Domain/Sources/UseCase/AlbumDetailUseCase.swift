@@ -13,7 +13,11 @@ public protocol AlbumDetailUseCase {
     func fetchAlbum(id: UUID) async throws -> Album?
     func fetchPhotos(by albumId: UUID) async throws -> [Photo]
     func fetchPhotos(by albumId: UUID, offset: Int, limit: Int) async throws -> [Photo]
-    func fetchPhotosWithMemberships(albumId: UUID) async throws -> (photos: [Photo], memberships: [String: Set<UUID>])
+    /// 그리드 아이콘용 — 사진 id별 종류(영상·라이브·연사)를 사진 앱에 한 번에 묻는다
+    func fetchMediaKinds(ids: [String]) async throws -> [String: PhotoMediaKind]
+    func fetchPhotos(in albumId: UUID, alsoIn otherAlbumId: UUID) async throws -> [Photo]
+    /// 인물·동물 앨범 대표 사진 속 그 얼굴(동물) 위치 — 여러 앨범을 한 번에
+    func fetchCoverBoundingBoxes(albumIds: [UUID]) async throws -> [UUID: CGRect]
     func fetchFaceBoundingBoxes(albumId: UUID) async throws -> [String: CGRect]
     /// 대표 사진 후보 미리보기용 — fetchFaceBoundingBoxes와 같은 개념을 동물 앨범에 적용
     func fetchAnimalBoundingBoxes(albumId: UUID) async throws -> [String: CGRect]
@@ -96,8 +100,12 @@ public final class DefaultAlbumDetailUseCase: AlbumDetailUseCase {
         try repository.fetchPhotos(by: albumId, offset: offset, limit: limit)
     }
 
-    public func fetchPhotosWithMemberships(albumId: UUID) async throws -> (photos: [Photo], memberships: [String: Set<UUID>]) {
-        try repository.fetchPhotosWithMemberships(albumId: albumId)
+    public func fetchPhotos(in albumId: UUID, alsoIn otherAlbumId: UUID) async throws -> [Photo] {
+        try repository.fetchPhotos(in: albumId, alsoIn: otherAlbumId)
+    }
+
+    public func fetchCoverBoundingBoxes(albumIds: [UUID]) async throws -> [UUID: CGRect] {
+        try repository.fetchCoverBoundingBoxes(albumIds: albumIds)
     }
 
     public func fetchFaceBoundingBoxes(albumId: UUID) async throws -> [String: CGRect] {
@@ -129,6 +137,10 @@ public final class DefaultAlbumDetailUseCase: AlbumDetailUseCase {
         }
     }
 
+    public func fetchMediaKinds(ids: [String]) async throws -> [String: PhotoMediaKind] {
+        try await libraryRepository.fetchMediaKinds(ids: ids)
+    }
+
     public func deletePhotos(_ photoIds: [String], albumId: UUID, deleteInLibrary: Bool) async throws {
         if deleteInLibrary {
             try await libraryRepository.deletePhotos(by: photoIds)
@@ -137,6 +149,8 @@ public final class DefaultAlbumDetailUseCase: AlbumDetailUseCase {
         } else {
             try repository.deletePhotos(albumId: albumId, photoIdentifiers: photoIds)
         }
+        // 메인 앨범 목록의 장수·대표도 바로 바뀌게
+        try repository.syncAlbums()
     }
 
     public func fetchOtherFaceAlbums(excluding albumId: UUID) async throws -> [AlbumMergeCandidate] {

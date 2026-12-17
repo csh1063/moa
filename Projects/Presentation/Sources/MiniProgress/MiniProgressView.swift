@@ -16,7 +16,7 @@ final class MiniProgressView: UIView {
     var onTap: (() -> Void)?
 
     private let photoRow = MiniProgressBarRow(icon: "lucide_image_plus")
-    private let albumRow = MiniProgressBarRow(icon: "lucide_layers")
+    private let albumRow = MiniProgressBarRow(icon: "lucide_book_image")
 
     // MARK: - Init
 

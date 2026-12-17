@@ -96,7 +96,7 @@ final class TravelPhotoGridView: UIView {
 
     private func applySnapshot() {
         let items = viewModel.photos.map {
-            PhotoCellItemViewModel(localIdentifier: $0.localIdentifier, isVideo: $0.isVideo)
+            PhotoCellItemViewModel(localIdentifier: $0.localIdentifier, mediaKind: $0.mediaKind)
         }
         var snapshot = NSDiffableDataSourceSnapshot<Int, PhotoCellItemViewModel>()
         snapshot.appendSections([0])

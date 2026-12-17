@@ -17,7 +17,7 @@ public protocol AutoAlbumUseCase {
     /// 날짜 앨범만 즉시 생성 — 기본 스캔 직후 호출
     func createDateAlbumsEarly() async throws
     /// 영상만 모은 단일 앨범 — 기본 스캔 직후 호출
-    func createVideoAlbumEarly() async throws
+    func createMediaAlbumsEarly() async throws
     /// 여행 + 지역 앨범 — 주소(지오코딩) 스트림이 끝나면 호출
     func createTravelAlbumsEarly() async throws
     /// 카테고리 앨범(+분류 완료 표시) — 라벨 스트림이 끝나면 얼굴/동물보다 먼저 호출
@@ -50,6 +50,7 @@ extension AutoAlbumUseCase {
 public final class DefaultAutoAlbumUseCase: AutoAlbumUseCase {
 
     private let photoDataRepository: PhotoDataRepository
+    private let photoLibraryRepository: PhotoLibraryRepository
     private let albumDataRepository: AlbumDataRepository
     private let photoCategoryRepository: PhotoCategoryRepository
     private let userDefaultRepository: UserDefaultRepository
@@ -64,6 +65,7 @@ public final class DefaultAutoAlbumUseCase: AutoAlbumUseCase {
 
     public init(
         photoDataRepository: PhotoDataRepository,
+        photoLibraryRepository: PhotoLibraryRepository,
         albumDataRepository: AlbumDataRepository,
         photoCategoryRepository: PhotoCategoryRepository,
         userDefaultRepository: UserDefaultRepository,
@@ -74,6 +76,7 @@ public final class DefaultAutoAlbumUseCase: AutoAlbumUseCase {
         similarRepository: SimilarPhotoClusterRepository
     ) {
         self.photoDataRepository = photoDataRepository
+        self.photoLibraryRepository = photoLibraryRepository
         self.albumDataRepository = albumDataRepository
         self.photoCategoryRepository = photoCategoryRepository
         self.userDefaultRepository = userDefaultRepository
@@ -100,8 +103,8 @@ public final class DefaultAutoAlbumUseCase: AutoAlbumUseCase {
                     try await classifyNewPhotosCore(fullRegenerate: fullRegenerate) { ratio in
                         continuation.yield(ProgressAlbum(step: .creatingAlbums, ratio: ratio * (1 / totalSteps)))
                     }
-                    // 영상 앨범도 isAuto라 전체 재생성 때 지워지므로 여기서 다시 만든다
-                    try createVideoAlbumCore()
+                    // 영상·라이브·연사 앨범도 isAuto라 전체 재생성 때 지워지므로 여기서 다시 만든다
+                    try await createMediaAlbumsCore()
                     continuation.yield(ProgressAlbum(step: .creatingAlbums, ratio: 1 / totalSteps))
 
                     try Task.checkCancellation()
@@ -155,8 +158,8 @@ public final class DefaultAutoAlbumUseCase: AutoAlbumUseCase {
         try albumDataRepository.syncAlbums()
     }
 
-    public func createVideoAlbumEarly() async throws {
-        try createVideoAlbumCore()
+    public func createMediaAlbumsEarly() async throws {
+        try await createMediaAlbumsCore()
         try albumDataRepository.syncAlbums()
     }
 
@@ -205,9 +208,13 @@ public final class DefaultAutoAlbumUseCase: AutoAlbumUseCase {
         try albumDataRepository.syncAlbums()
     }
 
+    // 영상·라이브·연사는 화면에서 "컬렉션" 섹션에 같이 보여서 재생성도 같이 한다
     public func createCategoryAlbums(onProgress: @escaping @Sendable (Double) -> Void) async throws {
-        try self.albumDataRepository.deleteAutoAlbums(by: "category")
+        for from in ["category"] + Album.mediaFromValues {
+            try self.albumDataRepository.deleteAutoAlbums(by: from)
+        }
         try await createCategoryAlbumsCore(onProgress: onProgress)
+        try await createMediaAlbumsCore()
         try albumDataRepository.syncAlbums()
     }
 
@@ -303,26 +310,31 @@ public final class DefaultAutoAlbumUseCase: AutoAlbumUseCase {
         }
     }
 
-    // 영상은 분석 대상이 아니라 "영상" 앨범 하나에 모은다
-    private func createVideoAlbumCore() throws {
-        let videoPhotos = try photoDataRepository.fetchVideos()
-        guard !videoPhotos.isEmpty else {
-            debugLog("🎬 [영상 앨범] 대상 없음")
-            return
-        }
-        debugLog("🎬 [영상 앨범] \(videoPhotos.count)개 처리 시작")
+    // 영상·라이브·연사는 분석 대상이 아니라 종류별 앨범 하나씩에 모은다 — 사진이 1장이라도 있는 종류만 만든다
+    private func createMediaAlbumsCore() async throws {
+        // 라이브·연사 여부는 DB에 없어서 사진 앱에 조건으로 묻고, 그중 DB에 있는 사진만 넣는다
+        let liveIds = try photoDataRepository.fetchExistingIdentifiers(in: try await photoLibraryRepository.fetchLivePhotoIds())
+        let burstIds = try photoDataRepository.fetchExistingIdentifiers(in: try await photoLibraryRepository.fetchBurstPhotoIds())
 
-        let album = Album(
-            name: "video",
-            displayName: "영상",
-            isAuto: true,
-            photoCount: 0,
-            from: "video"
-        )
-        if let saved = try albumDataRepository.saveAlbum(album: album, returnExist: true) {
-            try albumDataRepository.addPhotos(albumId: saved.id, photoIdentifiers: videoPhotos.map { $0.localIdentifier })
+        // 순서·키는 Album.mediaFromValues와 같게
+        let kinds: [(name: String, displayName: String, ids: [String])] = [
+            ("video", "영상", try photoDataRepository.fetchVideoIdentifiers()),
+            ("live", "라이브 포토", liveIds),
+            ("burst", "연사", burstIds)
+        ]
+        for kind in kinds where !kind.ids.isEmpty {
+            // 내부 이름·from 모두 종류 키 — 화면에서 from으로 컬렉션 섹션 맨 뒤에 묶는다
+            let album = Album(
+                name: kind.name,
+                displayName: kind.displayName,
+                isAuto: true,
+                photoCount: 0,
+                from: kind.name
+            )
+            if let saved = try albumDataRepository.saveAlbum(album: album, returnExist: true) {
+                try albumDataRepository.addPhotos(albumId: saved.id, photoIdentifiers: kind.ids)
+            }
         }
-        debugLog("🎬 [영상 앨범] 완료")
     }
 
     /// 지역 앨범 전체 재계산 — 사진을 주소 키로 묶어 앨범마다 한 번에 쓴다
