@@ -14,6 +14,8 @@ import Domain
 final class CompanionCategoryRowView: UIView {
 
     var onTapMore: (() -> Void)?
+    /// 썸네일을 눌렀을 때 — 그 줄 사진 중 몇 번째인지
+    var onTapPhoto: ((Int) -> Void)?
 
     private let titleLabel: UILabel = {
         let lb = UILabel()
@@ -21,6 +23,24 @@ final class CompanionCategoryRowView: UIView {
         lb.textColor = Theme.textPrimary
         return lb
     }()
+
+    /// 제목 옆 동그라미 — 동행자는 얼굴(동물) 크롭, 카테고리는 컬렉션 아이콘
+    private let titleIconView: UIView = {
+        let view = UIView()
+        view.layer.cornerRadius = titleIconSize / 2
+        view.clipsToBounds = true
+        view.backgroundColor = Theme.divider
+        return view
+    }()
+    private let faceCellView = FaceCellView()
+    private let animalCellView = AnimalCellView()
+    private let categoryIconView: UIImageView = {
+        let iv = UIImageView()
+        iv.contentMode = .scaleAspectFit
+        iv.tintColor = .white
+        return iv
+    }()
+    private static let titleIconSize: CGFloat = 24
 
     private let moreButton: UIButton = {
         var config = UIButton.Configuration.plain()
@@ -57,9 +77,18 @@ final class CompanionCategoryRowView: UIView {
     }
 
     private func setupView() {
-        let headerStack = UIStackView(arrangedSubviews: [titleLabel, UIView(), moreButton])
+        titleIconView.addSubview(faceCellView)
+        titleIconView.addSubview(animalCellView)
+        titleIconView.addSubview(categoryIconView)
+        titleIconView.snp.makeConstraints { $0.width.height.equalTo(Self.titleIconSize) }
+        faceCellView.snp.makeConstraints { $0.edges.equalToSuperview() }
+        animalCellView.snp.makeConstraints { $0.edges.equalToSuperview() }
+        categoryIconView.snp.makeConstraints { $0.edges.equalToSuperview().inset(5) }
+
+        let headerStack = UIStackView(arrangedSubviews: [titleIconView, titleLabel, UIView(), moreButton])
         headerStack.axis = .horizontal
         headerStack.alignment = .center
+        headerStack.spacing = 8
 
         addSubview(headerStack)
         addSubview(gridStackView)
@@ -75,8 +104,32 @@ final class CompanionCategoryRowView: UIView {
         moreButton.addTarget(self, action: #selector(moreTapped), for: .touchUpInside)
     }
 
+    private func configureTitleIcon(_ icon: AlbumDetailViewModel.TitleIcon, imageLoader: any ImageLoadable) {
+        faceCellView.prepareForReuse()
+        animalCellView.prepareForReuse()
+        faceCellView.isHidden = true
+        animalCellView.isHidden = true
+        categoryIconView.isHidden = true
+        titleIconView.backgroundColor = Theme.divider
+
+        switch icon {
+        case .face(let photoId, let boundingBox):
+            faceCellView.isHidden = false
+            faceCellView.configure(with: FaceCellViewModel(photoId: photoId, boundingBox: boundingBox), imageLoader: imageLoader)
+        case .animal(let photoId, let boundingBox):
+            animalCellView.isHidden = false
+            animalCellView.configure(with: AnimalCellViewModel(photoId: photoId, boundingBox: boundingBox), imageLoader: imageLoader)
+        case .category(let name):
+            let (iconName, color) = CategoryAlbumCellViewModel.icon(forCategoryName: name)
+            categoryIconView.isHidden = false
+            categoryIconView.image = UIImage(named: iconName, in: .module, with: nil)?.withRenderingMode(.alwaysTemplate)
+            titleIconView.backgroundColor = color
+        }
+    }
+
     func configure(section: AlbumDetailViewModel.AlbumDetailCategorySection, imageLoader: any ImageLoadable) {
         titleLabel.text = section.title
+        configureTitleIcon(section.titleIcon, imageLoader: imageLoader)
 
         loadTasks.forEach { $0.cancel() }
         loadTasks.removeAll()
@@ -89,6 +142,7 @@ final class CompanionCategoryRowView: UIView {
             let isMoreCell = hasMore && index == maxCells - 1
             return makeThumbnail(
                 identifier: photo.localIdentifier,
+                index: index,
                 imageLoader: imageLoader,
                 moreCount: isMoreCell ? section.photos.count - (maxCells - 1) : nil
             )
@@ -106,7 +160,7 @@ final class CompanionCategoryRowView: UIView {
     }
 
     /// moreCount가 있으면 사진 위에 딤 + "+N 더보기"를 덮은 더보기 칸
-    private func makeThumbnail(identifier: String, imageLoader: any ImageLoadable, moreCount: Int?) -> UIView {
+    private func makeThumbnail(identifier: String, index: Int, imageLoader: any ImageLoadable, moreCount: Int?) -> UIView {
         let imageView = UIImageView()
         imageView.contentMode = .scaleAspectFill
         imageView.clipsToBounds = true
@@ -123,7 +177,12 @@ final class CompanionCategoryRowView: UIView {
         }
         loadTasks.append(task)
 
-        guard let moreCount else { return imageView }
+        guard let moreCount else {
+            imageView.tag = index
+            imageView.isUserInteractionEnabled = true
+            imageView.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(photoTapped(_:))))
+            return imageView
+        }
 
         let dimView = UIView()
         dimView.backgroundColor = UIColor.black.withAlphaComponent(0.5)
@@ -162,5 +221,10 @@ final class CompanionCategoryRowView: UIView {
 
     @objc private func moreTapped() {
         onTapMore?()
+    }
+
+    @objc private func photoTapped(_ gesture: UITapGestureRecognizer) {
+        guard let index = gesture.view?.tag else { return }
+        onTapPhoto?(index)
     }
 }

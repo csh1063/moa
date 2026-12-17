@@ -15,10 +15,20 @@ public protocol PhotoLibraryRepository {
     func fetchPhotoIds() async throws -> [String]
     /// 분석 대상 사진 id — 영상 제외
     func fetchImageIds() async throws -> [String]
+    /// 라이브 포토 id — DB에 저장하지 않고 앨범 만들 때 사진 앱에 조건으로 묻는다
+    func fetchLivePhotoIds() async throws -> [String]
+    /// 연사 묶음별 대표 사진 id
+    func fetchBurstPhotoIds() async throws -> [String]
+    /// 사진 id별 종류(영상·라이브·연사) — 사진 앱에 한 번에 묻는다, 사진 앱에 없는 id는 빠진다
+    func fetchMediaKinds(ids: [String]) async throws -> [String: PhotoMediaKind]
+    /// 연사 묶음 전체(대표 포함, 찍은 순서) — 대표 외 사진은 DB에 없어서 사진 앱에서 바로 읽는다
+    func fetchBurstFrames(of id: String) async throws -> [PhotoInAlbum]
     func checkPermission() async throws -> PhotoPermission
     func loadImage<T>(id: String, type: LoadPhotoOptionType) async throws -> ImageData<T>
     /// 뷰어 재생용 — 영상만, T는 호출부에서 AVPlayerItem으로 캐스트(Domain이 AVFoundation을 몰라도 되게)
     func loadVideoAsset<T>(id: String) async throws -> T?
+    /// 뷰어 재생용 — 라이브 포토만, T는 호출부에서 PHLivePhoto로 캐스트
+    func loadLivePhoto<T>(id: String) async throws -> T?
     func deletePhotos(by ids: [String]) async throws
     /// 여행 앨범 "사진 추가" 피커용 — 기준 날짜 이전 사진(최신순)/이후 사진(오래된순)을 페이지 단위로 조회
     func fetchPhotos(before date: Date, page: Int, pageCount: Int) async throws -> PhotoList

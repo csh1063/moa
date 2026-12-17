@@ -22,7 +22,9 @@ public protocol PhotoDataRepository {
     func fetchLatestLocated() throws -> Photo?
     func fetchPhoto(localIdentifier: String) throws -> Photo?
     /// 영상 앨범용 — 라이브러리 전체의 영상 사진
-    func fetchVideos() throws -> [Photo]
+    func fetchVideoIdentifiers() throws -> [String]
+    /// 넘긴 id 중 DB에 있는 것만
+    func fetchExistingIdentifiers(in identifiers: [String]) throws -> [String]
     func fetchAnalyzed() throws -> [String]
     func fetchAnalyzedCount() throws -> Int
     func fetchLocationUnanalyzed() throws -> [Photo]
@@ -32,8 +34,6 @@ public protocol PhotoDataRepository {
     func markAlbumsGenerated(identifiers: [String]) throws
     func fetchSimilarUnchecked() throws -> [Photo]
     func markSimilarChecked(identifiers: [String]) throws
-    func fetchSyncPhotoId(byAlbum localIdentifier: UUID) throws -> String?
-    func fetchSyncPhotoCount(byAlbum localIdentifier: UUID) throws -> Int
     /// 여러 장을 한 번에 지운다 — 영향받는 앨범마다 한 번만 정리하고 저장한다
     func deleteBatch(identifiers: [String]) throws
     /// 날짜 범위(양끝 포함) 안의 사진 id — 위치 유무와 상관없이

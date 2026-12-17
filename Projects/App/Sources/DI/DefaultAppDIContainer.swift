@@ -114,9 +114,7 @@ final class DefaultAppDIContainer: AppDIContainer {
 
     func makePhotoCheckUseCase() -> PhotoCheckUseCase {
         DefaultPhotoCheckUseCase(photoLibraryRepository: photoLibraryRepository,
-                                 photoDataRepository: photoDataRepository,
-                                 albumDataRepository: albumDataRepository
-        )
+                                 photoDataRepository: photoDataRepository)
     }
 
     func makeAppVersionCheckUseCase() -> AppVersionCheckUseCase {

@@ -75,6 +75,7 @@
 		6A7D42EF814FA9895878BFD4 /* ChecklistItemRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8A404E8297EB819AA57DBAC4 /* ChecklistItemRow.swift */; };
 		6B21C00E402B89F04AC73A81 /* Extension_UIImage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6D42EEB1F9EB444EE42BCE28 /* Extension_UIImage.swift */; };
 		6DFE320F438EC6EADEAB239B /* NaviBarType.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3C18C417DC62917A6F8651BD /* NaviBarType.swift */; };
+		6E6C669F760899FC0389A0AD /* BurstViewerTransition.swift in Sources */ = {isa = PBXBuildFile; fileRef = 77EC00720654B23286961A9E /* BurstViewerTransition.swift */; };
 		7157D7BA625AF2649C9DD85A /* TravelerManagementSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4D8FC4DDF2869B6DD2972EB1 /* TravelerManagementSheet.swift */; };
 		7289EFA4AFBD4C70FB862366 /* MyCell.swift in Sources */ = {isa = PBXBuildFile; fileRef = B17589FEE05ACDB5C24C1C19 /* MyCell.swift */; };
 		729B91FE44EF04E9EE610439 /* PhotoTestViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 89F76F166FDFEB0A004CE633 /* PhotoTestViewController.swift */; };
@@ -99,6 +100,7 @@
 		8F411F69699B691647FC02A2 /* AlbumDetailViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = FDE0D246DE24CB8D997BAF99 /* AlbumDetailViewController.swift */; };
 		8F5DB6E0E1A12FEA18483755 /* AlbumSelectionOverlayView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A33B77D7681F279899D5971 /* AlbumSelectionOverlayView.swift */; };
 		92372109900D461BCB23A0E5 /* DateAlbumGridViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = C931CE8DBDF433981EE8B283 /* DateAlbumGridViewController.swift */; };
+		92FB05ED0A44016DFA1ED5A0 /* ImageViewerThumbnailStripView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9DC02ADA90E8C98EAE4B8DD8 /* ImageViewerThumbnailStripView.swift */; };
 		95564503C5790339FD38D17D /* OpenSourceViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 02EE9A98BD697BA72C60C4A8 /* OpenSourceViewModel.swift */; };
 		97CF60D93DD025BE5E2E01DE /* OpenSourceViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1451D4616306E5CB3DC38D05 /* OpenSourceViewController.swift */; };
 		995D47372255280FD3AEA5F8 /* AnimalAlbumGridCell.swift in Sources */ = {isa = PBXBuildFile; fileRef = 67B253ABDA558CF1481E03C1 /* AnimalAlbumGridCell.swift */; };
@@ -266,6 +268,7 @@
 		75D92F5115DB359614C13635 /* AlbumViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AlbumViewModel.swift; sourceTree = "<group>"; };
 		76C87DE265E6EFD22315099A /* BoxView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BoxView.swift; sourceTree = "<group>"; };
 		77DDFB88BE44225E00A36622 /* LocationAlbumCell.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocationAlbumCell.swift; sourceTree = "<group>"; };
+		77EC00720654B23286961A9E /* BurstViewerTransition.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BurstViewerTransition.swift; sourceTree = "<group>"; };
 		7AFE48643DC5C21F581CCE92 /* FrequentPlaceListViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FrequentPlaceListViewModel.swift; sourceTree = "<group>"; };
 		7B0D384585E6C77D06018FFC /* TravelerHeaderView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TravelerHeaderView.swift; sourceTree = "<group>"; };
 		7E9D3650BE472E704D57EC89 /* AlbumCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AlbumCoordinator.swift; sourceTree = "<group>"; };
@@ -287,6 +290,7 @@
 		998E8B3484D5E811058E6E85 /* Extension_UIView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Extension_UIView.swift; sourceTree = "<group>"; };
 		9C0B13220E12811B68CC62A4 /* TravelAlbumCell.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TravelAlbumCell.swift; sourceTree = "<group>"; };
 		9D5978061AAA23A7ABA308AE /* AlbumEmtpyView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AlbumEmtpyView.swift; sourceTree = "<group>"; };
+		9DC02ADA90E8C98EAE4B8DD8 /* ImageViewerThumbnailStripView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImageViewerThumbnailStripView.swift; sourceTree = "<group>"; };
 		9E90CD40C5DEBE648B0955EE /* MainDIContainer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainDIContainer.swift; sourceTree = "<group>"; };
 		9F7364FAE2D3AF69948A86CF /* LibraryAlbumPickerViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryAlbumPickerViewModel.swift; sourceTree = "<group>"; };
 		9F75D7585252F6F216EA3407 /* MiniProgressView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MiniProgressView.swift; sourceTree = "<group>"; };
@@ -926,7 +930,9 @@
 		FD828D73809720D610053DBE /* ImageViewer */ = {
 			isa = PBXGroup;
 			children = (
+				77EC00720654B23286961A9E /* BurstViewerTransition.swift */,
 				E1152274F01C03475C1D2962 /* ImageViewerCell.swift */,
+				9DC02ADA90E8C98EAE4B8DD8 /* ImageViewerThumbnailStripView.swift */,
 				08C83D56DC7FB169A90CDCE2 /* ImageViewerViewController.swift */,
 				F20420B504EBA814A0343E6D /* ImageViewerViewModel.swift */,
 				2C814418AC12A2DFCEEBE0AB /* VideoViewerCell.swift */,
@@ -1107,7 +1113,9 @@
 				E43C6AF1EA96984EEC2B3353 /* FrequentPlaceAddViewController.swift in Sources */,
 				3D63D653C485F4886711CCFE /* FrequentPlaceListViewController.swift in Sources */,
 				109E18538F9261E128FDCA57 /* FrequentPlaceListViewModel.swift in Sources */,
+				6E6C669F760899FC0389A0AD /* BurstViewerTransition.swift in Sources */,
 				B5927CDFED1395628EA83E48 /* ImageViewerCell.swift in Sources */,
+				92FB05ED0A44016DFA1ED5A0 /* ImageViewerThumbnailStripView.swift in Sources */,
 				F18D2F1291220BC968D73F2F /* ImageViewerViewController.swift in Sources */,
 				2F325EF6CFACEA23667668C1 /* ImageViewerViewModel.swift in Sources */,
 				4BD207ABF60A473254A6A7F8 /* VideoViewerCell.swift in Sources */,

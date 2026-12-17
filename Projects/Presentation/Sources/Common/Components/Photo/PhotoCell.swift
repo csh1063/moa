@@ -9,6 +9,7 @@
 import UIKit
 import SnapKit
 import Combine
+import Domain
 
 final class PhotoCell: UICollectionViewCell {
 
@@ -52,10 +53,9 @@ final class PhotoCell: UICollectionViewCell {
         return iv
     }()
 
-    /// 사진/영상 구분 — 재생 버튼이 아니라 그냥 "이건 영상이다" 표시용 아이콘(오른쪽 아래)
-    private let videoIndicatorIcon: UIImageView = {
+    /// 영상·라이브·연사 구분 — 재생 버튼이 아니라 종류 표시용 아이콘(오른쪽 아래), 일반 사진은 숨김
+    private let mediaKindIcon: UIImageView = {
         let iv = UIImageView()
-        iv.image = UIImage(named: "lucide_video", in: .module, with: nil)?.withRenderingMode(.alwaysTemplate)
         iv.tintColor = .white
         iv.contentMode = .scaleAspectFit
         iv.layer.shadowColor = UIColor.black.cgColor
@@ -105,7 +105,7 @@ final class PhotoCell: UICollectionViewCell {
         setSelectionMode(false)
         setSelected(false)
         setCoverTag(false)
-        videoIndicatorIcon.isHidden = true
+        mediaKindIcon.isHidden = true
     }
 
     // MARK: - Setup
@@ -125,7 +125,7 @@ final class PhotoCell: UICollectionViewCell {
         checkCoverView.addSubview(checkView)
         checkView.addSubview(checkImageView)
         coverView.addSubview(coverTagLabel)
-        coverView.addSubview(videoIndicatorIcon)
+        coverView.addSubview(mediaKindIcon)
 
         coverView.snp.makeConstraints { make in make.edges.equalToSuperview() }
         mainImageView.snp.makeConstraints { make in make.edges.equalToSuperview() }
@@ -142,7 +142,7 @@ final class PhotoCell: UICollectionViewCell {
             make.width.greaterThanOrEqualTo(32)
         }
 
-        videoIndicatorIcon.snp.makeConstraints { make in
+        mediaKindIcon.snp.makeConstraints { make in
             make.bottom.trailing.equalToSuperview().inset(6)
             make.width.height.equalTo(16)
         }
@@ -189,7 +189,14 @@ final class PhotoCell: UICollectionViewCell {
             color: viewModel.isUnanalysis ? Theme.negative : Theme.strokeSoft,
             borderWidth: 1
         )
-        videoIndicatorIcon.isHidden = !viewModel.isVideo
+        let iconName: String? = switch viewModel.mediaKind {
+        case .photo: nil
+        case .video: "lucide_video"
+        case .live: "lucide_target"
+        case .burst: "lucide_layers_horizontal"
+        }
+        mediaKindIcon.image = iconName.flatMap { UIImage(named: $0, in: .module, with: nil)?.withRenderingMode(.alwaysTemplate) }
+        mediaKindIcon.isHidden = iconName == nil
 
         let size = frame.size
         imageLoader.loadImageProgressive(id: viewModel.localIdentifier, size: CGSize(width: size.width * 2, height: size.height * 2)) { [weak self] image, isFinal in

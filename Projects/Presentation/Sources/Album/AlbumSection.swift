@@ -19,12 +19,12 @@ enum AlbumSection: Int, CaseIterable {
 
     var title: String {
         switch self {
-        case .date:     return String(localized: "시간", bundle: .module)
+        case .date:     return String(localized: "타임라인", bundle: .module)
         case .travel:     return String(localized: "여행", bundle: .module)
         case .location:  return String(localized: "장소", bundle: .module)
-        case .category: return String(localized: "분류", bundle: .module)
-        case .face:     return String(localized: "인물", bundle: .module)
-        case .similar: return String(localized: "중복", bundle: .module)
+        case .category: return String(localized: "컬렉션", bundle: .module)
+        case .face:     return String(localized: "얼굴", bundle: .module)
+        case .similar: return String(localized: "비슷한 사진", bundle: .module)
         case .library: return String(localized: "가져온 앨범", bundle: .module)
         }
     }
@@ -41,8 +41,11 @@ enum AlbumSection: Int, CaseIterable {
         }
     }
 
-    /// 홈 "인물" 섹션에 같이 보이는 from 값 — 동작은 여전히 face/animal로 나뉜다
+    /// 홈 "얼굴" 섹션에 같이 보이는 from 값 — 동작은 여전히 face/animal로 나뉜다
     static let faceSectionFromValues: Set<String> = ["face", "animal"]
+
+    /// 홈 "컬렉션" 섹션 맨 뒤에 따로 묶이는 종류별 앨범 — 이 순서대로 보인다
+    static let mediaAlbumFromValues = Album.mediaFromValues
 }
 
 enum AlbumType: Hashable {

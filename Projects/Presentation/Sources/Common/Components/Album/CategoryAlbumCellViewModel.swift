@@ -31,37 +31,37 @@ struct CategoryAlbumCellViewModel: AlbumCellViewModel {
         self.album = album
 
         // album.name == PhotoCategoriesRule.json의 한글 키(로케일 무관)
-        switch album.name {
+        (systemIconName, iconColor) = Self.icon(forCategoryName: album.name)
+    }
+
+    /// 카테고리(컬렉션) 앨범 아이콘·색 — 메인 컬렉션 셀과 여행 분류순 줄 제목이 같이 쓴다
+    static func icon(forCategoryName name: String) -> (iconName: String, color: UIColor) {
+        switch name {
         case "사람":
-            systemIconName = "lucide_user_round"
-            iconColor = Theme.primary
+            return ("lucide_user_round", Theme.primary)
         case "여행":
-            systemIconName = "lucide_tickets"
-            iconColor = Theme.secondary
+            return ("lucide_tickets", Theme.secondary)
         case "자연":
-            systemIconName = "lucide_trees"
-            iconColor = Theme.positive
+            return ("lucide_trees", Theme.positive)
         case "음식":
-            systemIconName = "lucide_bowl_chopsticks"
-            iconColor = Theme.warning
+            return ("lucide_bowl_chopsticks", Theme.warning)
         case "동물":
-            systemIconName = "lucide_paw_print"
-            iconColor = UIColor("#A0784E")
+            return ("lucide_paw_print", UIColor("#A0784E"))
         case "특별한 날":
-            systemIconName = "lucide_party_popper"
-            iconColor = UIColor("#EE7BB0")
+            return ("lucide_party_popper", UIColor("#EE7BB0"))
         case "공간":
-            systemIconName = "lucide_armchair"
-            iconColor = UIColor("#9B8AFB")
+            return ("lucide_armchair", UIColor("#9B8AFB"))
         case "문서와 쿠폰":
-            systemIconName = "lucide_square_dashed_text"
-            iconColor = UIColor("#8E9AAF")
-        case "video":   // 영상 앨범(from "video")은 영어 이름으로 만든다
-            systemIconName = "lucide_video"
-            iconColor = UIColor("#3A3A3C")
+            return ("lucide_square_dashed_text", UIColor("#8E9AAF"))
+        // 영상·라이브·연사 앨범은 영어 종류 키로 만든다(AutoAlbumUseCase.createMediaAlbumsCore)
+        case "video":
+            return ("lucide_video", UIColor("#3A3A3C"))
+        case "live":
+            return ("lucide_target", UIColor("#5B8DEF"))
+        case "burst":
+            return ("lucide_layers_horizontal", UIColor("#2FA9A0"))
         default:
-            systemIconName = "lucide_image"
-            iconColor = Theme.textTertiary
+            return ("lucide_image", Theme.textTertiary)
         }
     }
 }

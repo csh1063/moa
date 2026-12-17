@@ -197,6 +197,25 @@ public final class PhotoLibraryService {
         return (0..<result.count).map { result.object(at: $0).localIdentifier }
     }
 
+    public func getLivePhotoIds() async throws -> [String] {
+        let options = PHFetchOptions()
+        options.predicate = NSPredicate(format: "(mediaSubtypes & %d) != 0", PHAssetMediaSubtype.photoLive.rawValue)
+        let result = PHAsset.fetchAssets(with: .image, options: options)
+        return (0..<result.count).map { result.object(at: $0).localIdentifier }
+    }
+
+    /// representsBurst는 조건 키로 못 쓴다(공식 문서 지원 키 목록에 없음) — burstIdentifier로 먼저 좁힌 뒤
+    /// 그리드 아이콘과 같은 기준(mediaKind)으로 대표 사진만 남긴다. 연사에서 골라 남긴 사진은 burstIdentifier가 있어도 일반 사진이다
+    public func getBurstPhotoIds() async throws -> [String] {
+        let options = PHFetchOptions()
+        options.predicate = NSPredicate(format: "burstIdentifier != nil")
+        let result = PHAsset.fetchAssets(with: .image, options: options)
+        return (0..<result.count).compactMap {
+            let asset = result.object(at: $0)
+            return asset.mediaKind == .burst ? asset.localIdentifier : nil
+        }
+    }
+
     public func getPhotoIds() async throws -> [String] {
 
         let result: PHFetchResult<PHAsset>
@@ -278,10 +297,14 @@ public final class PhotoLibraryService {
         targetSize: CGSize,
         onImage: @escaping (CGImage?, _ isFinal: Bool) -> Void
     ) async {
+        // 🧪 측정용(메인 이미지 늦게 뜨는 원인) — 결과 받으면 지운다
+        let startedAt = ProcessInfo.processInfo.systemUptime
         guard let asset = await getAsset(id: id) else {
             onImage(nil, true)
             return
         }
+        let assetAt = ProcessInfo.processInfo.systemUptime
+        debugLog("🧪 [메인 이미지] \(id.prefix(8)) 서비스 시작 \(String(format: "%.2f", startedAt)), 사진 정보 \(String(format: "%.2f", assetAt - startedAt))초")
 
         let options = PHImageRequestOptions()
         options.resizeMode = .fast
@@ -296,6 +319,7 @@ public final class PhotoLibraryService {
             options: options
         ) { image, info in
             let isDegraded = info?[PHImageResultIsDegradedKey] as? Bool ?? false
+            debugLog("🧪 [메인 이미지] \(id.prefix(8)) 사진 앱 응답(\(isDegraded ? "저화질" : "고화질")) 요청 후 \(String(format: "%.2f", ProcessInfo.processInfo.systemUptime - assetAt))초, 시각 \(String(format: "%.2f", ProcessInfo.processInfo.systemUptime))")
             onImage(image?.cgImage, !isDegraded)
         }
     }
@@ -315,10 +339,49 @@ public final class PhotoLibraryService {
         }
     }
 
+    /// 라이브가 아니면 nil — 저화질 콜백은 건너뛰고 최종 결과만 돌려준다
+    public func loadLivePhoto(id: String) async throws -> PHLivePhoto? {
+        guard let asset = await getAsset(id: id), asset.mediaSubtypes.contains(.photoLive) else { return nil }
+
+        let options = PHLivePhotoRequestOptions()
+        options.deliveryMode = .highQualityFormat
+        options.isNetworkAccessAllowed = true
+
+        return await withCheckedContinuation { continuation in
+            let lock = NSLock()
+            var didResume = false
+            imageManager.requestLivePhoto(for: asset, targetSize: PHImageManagerMaximumSize, contentMode: .aspectFit, options: options) { livePhoto, info in
+                let isDegraded = (info?[PHImageResultIsDegradedKey] as? Bool) ?? false
+                guard !isDegraded else { return }
+                lock.lock()
+                defer { lock.unlock() }
+                guard !didResume else { return }
+                didResume = true
+                continuation.resume(returning: livePhoto)
+            }
+        }
+    }
+
+    /// 연사 묶음 전체(대표 포함, 찍은 순서) — 연사가 아니면 빈 배열
+    public func getBurstAssets(of id: String) async -> [PHAsset] {
+        guard let asset = await getAsset(id: id), let burstIdentifier = asset.burstIdentifier else { return [] }
+        let options = PHFetchOptions()
+        options.includeAllBurstAssets = true
+        options.sortDescriptors = [NSSortDescriptor(key: "creationDate", ascending: true)]
+        let result = PHAsset.fetchAssets(withBurstIdentifier: burstIdentifier, options: options)
+        return result.objects(at: IndexSet(0..<result.count))
+    }
+
+    public func getAssets(ids: [String]) async throws -> [PHAsset] {
+        guard !ids.isEmpty else { return [] }
+        let result = PHAsset.fetchAssets(withLocalIdentifiers: ids, options: Self.byIdentifierOptions())
+        return result.objects(at: IndexSet(0..<result.count))
+    }
+
     public func getLocationPhoto(ids: [String]) async throws -> [PHAsset] {
         let assets = PHAsset.fetchAssets(
             withLocalIdentifiers: ids,
-            options: nil
+            options: Self.byIdentifierOptions()
         )
 
         var photosWithLocation: [PHAsset] = []
@@ -331,7 +394,7 @@ public final class PhotoLibraryService {
     }
 
     public func deletePhotos(localIdentifiers: [String]) async throws {
-        let assets = PHAsset.fetchAssets(withLocalIdentifiers: localIdentifiers, options: nil)
+        let assets = PHAsset.fetchAssets(withLocalIdentifiers: localIdentifiers, options: Self.byIdentifierOptions())
         let assetsArray = assets.objects(at: IndexSet(0..<assets.count)) as NSArray
 
         try await PHPhotoLibrary.shared().performChanges {
@@ -339,12 +402,19 @@ public final class PhotoLibraryService {
         }
     }
 
+    /// id로 콕 집어 찾을 때 쓰는 옵션 — 기본값이면 연사의 대표 외 사진은 id를 줘도 결과에서 빠진다(연사 넘겨 보기가 빈 화면이던 원인)
+    private static func byIdentifierOptions() -> PHFetchOptions {
+        let options = PHFetchOptions()
+        options.includeAllBurstAssets = true
+        return options
+    }
+
     private func getAsset(id: String) async -> PHAsset? {
 
 //        if let cached = assetCache[id] { return cached }
         if let cached = await assetCache.get(id) { return cached }
 
-        let fetched = PHAsset.fetchAssets(withLocalIdentifiers: [id], options: nil).firstObject
+        let fetched = PHAsset.fetchAssets(withLocalIdentifiers: [id], options: Self.byIdentifierOptions()).firstObject
         if let asset = fetched {
             await assetCache.set(id, asset: asset)
         }

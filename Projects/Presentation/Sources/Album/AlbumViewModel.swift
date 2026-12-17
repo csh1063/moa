@@ -191,13 +191,14 @@ public final class AlbumViewModel: BaseViewModel {
                 .location(LocationAlbumCellViewModel(album: $1, isMost: $0 == 0))
             }
 
-        // 영상 앨범은 "분류" 섹션 맨 뒤에 고정
+        // 영상·라이브·연사 앨범은 "컬렉션" 섹션 맨 뒤에 고정
         let categoryAlbums = albums.filter { $0.from == "category" }
             .sorted { $0.photoCount > $1.photoCount }
             .map { AlbumType.category(CategoryAlbumCellViewModel(album: $0)) }
-        let videoAlbums = albums.filter { $0.from == "video" }
+        let mediaAlbums = AlbumSection.mediaAlbumFromValues
+            .flatMap { from in albums.filter { $0.from == from } }
             .map { AlbumType.category(CategoryAlbumCellViewModel(album: $0)) }
-        data.items[.category] = categoryAlbums + videoAlbums
+        data.items[.category] = categoryAlbums + mediaAlbums
 
         data.items[.face] = faceAlbums
             .sorted { $0.photoCount > $1.photoCount }
@@ -224,9 +225,48 @@ public final class AlbumViewModel: BaseViewModel {
         data.totalCount = albums.count
 
         self.sections = data
+        sectionsPublishedAt = Date()
+        #if DEBUG
+        Self.startMainStallWatchdog(from: sectionsPublishedAt)
+        #endif
+        debugLog("🧪 [메인 이미지] 섹션 반영 #\(buildId) — 앨범 \(albums.count)개, 시각 \(String(format: "%.2f", ProcessInfo.processInfo.systemUptime))")
+    }
+
+    // 🧪 측정용(메인 이미지 늦게 뜨는 원인) — 결과 받으면 지운다
+    #if DEBUG
+    private static var watchdogStarted = false
+    /// 메인이 0.1초 넘게 막힐 때마다 기록 — 한 번에 길게 막히는지, 잘게 계속 바쁜지 구분용
+    private static func startMainStallWatchdog(from start: Date) {
+        guard !watchdogStarted else { return }
+        watchdogStarted = true
+        Thread.detachNewThread {
+            var stalls = 0
+            var total: TimeInterval = 0
+            while Date().timeIntervalSince(start) < 12 {
+                let semaphore = DispatchSemaphore(value: 0)
+                let pingAt = Date()
+                DispatchQueue.main.async { semaphore.signal() }
+                semaphore.wait()
+                let gap = Date().timeIntervalSince(pingAt)
+                if gap > 0.1 {
+                    stalls += 1
+                    total += gap
+                    debugLog("🧪 [메인 이미지] 메인 막힘 \(String(format: "%.2f", gap))초, 시각 \(String(format: "%.2f", ProcessInfo.processInfo.systemUptime))")
+                }
+                Thread.sleep(forTimeInterval: 0.05)
+            }
+            debugLog("🧪 [메인 이미지] 감시 끝 — 0.1초 넘게 막힘 \(stalls)번, 합계 \(String(format: "%.2f", total))초")
+        }
+    }
+    #endif
+    private var sectionsPublishedAt = Date()
+    private func logImage(_ id: String, _ kind: String, requestedAt: Date, deliveredAt: Date) {
+        let now = Date()
+        debugLog("🧪 [메인 이미지] \(id.prefix(8)) \(kind) 요청→도착 \(String(format: "%.2f", deliveredAt.timeIntervalSince(requestedAt)))초, 도착→메인 \(String(format: "%.2f", now.timeIntervalSince(deliveredAt)))초, 섹션 반영 후 \(String(format: "%.2f", now.timeIntervalSince(sectionsPublishedAt)))초")
     }
 
     func loadImage(id: String, size: CGSize) async -> UIImage? {
+        let requestedAt = Date()
         do {
             guard let cgImage: CGImage = try await imageUseCase.loadImage(
                 id: id,
@@ -234,6 +274,7 @@ public final class AlbumViewModel: BaseViewModel {
             ).cgImage else {
                 return nil
             }
+            logImage(id, "크롭용 \(Int(size.width))", requestedAt: requestedAt, deliveredAt: Date())
 
             return UIImage(cgImage: cgImage)
         } catch {
@@ -243,10 +284,18 @@ public final class AlbumViewModel: BaseViewModel {
     }
 
     func loadImageProgressive(id: String, size: CGSize, onImage: @escaping (UIImage?, Bool) -> Void) {
+        let requestedAt = Date()
+        debugLog("🧪 [메인 이미지] \(id.prefix(8)) 요청, 시각 \(String(format: "%.2f", ProcessInfo.processInfo.systemUptime))")
         Task {
             await imageUseCase.loadImageProgressive(id: id, size: size) { (data: ImageData<CGImage>, isFinal) in
                 let image = data.cgImage.map { UIImage(cgImage: $0) }
-                Task { @MainActor in onImage(image, isFinal) }
+                let deliveredAt = Date()
+                let onMain = Thread.isMainThread
+                Task { @MainActor in
+                    if !isFinal { debugLog("🧪 [메인 이미지] \(id.prefix(8)) 사진 앱 콜백 스레드: \(onMain ? "메인" : "백그라운드"), 시각 \(String(format: "%.2f", ProcessInfo.processInfo.systemUptime))") }
+                    self.logImage(id, isFinal ? "고화질" : "저화질", requestedAt: requestedAt, deliveredAt: deliveredAt)
+                    onImage(image, isFinal)
+                }
             }
         }
     }

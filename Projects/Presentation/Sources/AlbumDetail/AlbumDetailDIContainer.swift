@@ -91,7 +91,8 @@ public final class AlbumDetailDIContainer {
 
     func makeImageViewerViewModel(photoDetails: [PhotoDetail], index: Int,
                                   isSelectionMode: Bool = false,
-                                  selectedIdentifiers: Set<String> = []) -> ImageViewerViewModel {
+                                  selectedIdentifiers: Set<String> = [],
+                                  canDelete: Bool = false) -> ImageViewerViewModel {
 
         let imageUseCase = DefaultImageViewerUseCase(
             repository: photoLibraryRepository,
@@ -103,6 +104,7 @@ public final class AlbumDetailDIContainer {
                                     initialIndex: index,
                                     imageUseCase: imageUseCase,
                                     isSelectionMode: isSelectionMode,
-                                    selectedIdentifiers: selectedIdentifiers)
+                                    selectedIdentifiers: selectedIdentifiers,
+                                    canDelete: canDelete)
     }
 }

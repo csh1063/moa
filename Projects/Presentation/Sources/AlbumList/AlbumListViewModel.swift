@@ -134,7 +134,7 @@ final class AlbumListViewModel: BaseViewModel {
     private func loadAlbumFrom() async {
         defer { isFirstLoading = false }
         do {
-            // "인물" 섹션은 얼굴+동물 두 from을 합쳐서 보여주므로, 홈 화면과 동일하게 둘 다 가져온다
+            // "얼굴" 섹션은 얼굴+동물 두 from을 합쳐서 보여주므로, 홈 화면과 동일하게 둘 다 가져온다
             let albums: [Album]
             if from == "face" {
                 let faceAlbums = try await self.albumUseCase.fetchAll(from: "face")

@@ -11,7 +11,7 @@ import UIKit
 import Combine
 import Domain
 
-/// "시간" 모두보기 — 사진첩 탭과 같은 월별 섹션 + 핀치줌 그리드(PhotoLibraryViewModel 재사용), 헤더만 다르다
+/// "타임라인" 모두보기 — 사진첩 탭과 같은 월별 섹션 + 핀치줌 그리드(PhotoLibraryViewModel 재사용), 헤더만 다르다
 final class DateAlbumGridViewController: BaseViewController {
 
     private let naviView = NaviBarView()
@@ -59,7 +59,7 @@ final class DateAlbumGridViewController: BaseViewController {
 
     private func setupView() {
 
-        naviView.setTitle(String(localized: "시간", bundle: .module))
+        naviView.setTitle(String(localized: "타임라인", bundle: .module))
         naviView.addButtons([LeftButton(type: .back)])
 
         collectionView = UICollectionView(frame: view.bounds, collectionViewLayout: createDynamicLayout(columns: columnCount))

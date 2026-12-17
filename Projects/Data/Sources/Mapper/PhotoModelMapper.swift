@@ -26,8 +26,17 @@ extension PhotoAssetEntity {
             createdDate: self.asset.creationDate,
             latitude: self.asset.location?.coordinate.latitude,
             longitude: self.asset.location?.coordinate.longitude,
-            isVideo: self.asset.mediaType == .video
+            mediaKind: self.asset.mediaKind
         )
+    }
+}
+
+extension PHAsset {
+    var mediaKind: PhotoMediaKind {
+        if mediaType == .video { return .video }
+        if mediaSubtypes.contains(.photoLive) { return .live }
+        if representsBurst { return .burst }
+        return .photo
     }
 }
 

@@ -75,13 +75,13 @@ final class AlbumAnalysisSheet: UIViewController {
     private let animalAnalysisItem = ChecklistItemRow(icon: "lucide_paw_print", title: String(localized: "반려동물 분석", bundle: .module))
     private let similarItem = ChecklistItemRow(icon: "lucide_copy", title: String(localized: "비슷한 사진", bundle: .module))
 
-    private let dateAlbumItem = ChecklistItemRow(icon: "lucide_calendar", title: String(localized: "날짜 앨범", bundle: .module))
+    private let dateAlbumItem = ChecklistItemRow(icon: "lucide_calendar", title: String(localized: "타임라인 앨범", bundle: .module))
     private let travelAlbumItem = ChecklistItemRow(icon: "lucide_briefcase", title: String(localized: "여행 앨범", bundle: .module))
-    private let regionAlbumItem = ChecklistItemRow(icon: "lucide_map_pin", title: String(localized: "지역 앨범", bundle: .module))
-    private let categoryAlbumItem = ChecklistItemRow(icon: "lucide_grid_2x2", title: String(localized: "카테고리 앨범", bundle: .module))
+    private let regionAlbumItem = ChecklistItemRow(icon: "lucide_map_pin", title: String(localized: "장소 앨범", bundle: .module))
+    private let categoryAlbumItem = ChecklistItemRow(icon: "lucide_grid_2x2", title: String(localized: "컬렉션 앨범", bundle: .module))
     private let faceAlbumItem = ChecklistItemRow(icon: "lucide_circle_user", title: String(localized: "얼굴 앨범", bundle: .module))
     private let animalAlbumItem = ChecklistItemRow(icon: "lucide_paw_print", title: String(localized: "반려동물 앨범", bundle: .module))
-    private let duplicateAlbumItem = ChecklistItemRow(icon: "lucide_copy", title: String(localized: "중복 사진 앨범", bundle: .module))
+    private let duplicateAlbumItem = ChecklistItemRow(icon: "lucide_copy", title: String(localized: "비슷한 사진 앨범", bundle: .module))
 
     private let photoChecklistContainer = UIStackView()
     private let albumChecklistContainer = UIStackView()

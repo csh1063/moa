@@ -8,6 +8,7 @@
 
 import UIKit
 import SnapKit
+import PhotosUI
 
 final class ImageViewerCell: UICollectionViewCell, UIScrollViewDelegate {
 
@@ -33,6 +34,18 @@ final class ImageViewerCell: UICollectionViewCell, UIScrollViewDelegate {
         return iv
     }()
 
+    /// 이미지가 아직 없을 때(iCloud에서 내려받는 중 등) 빈 화면 대신 보여준다
+    private let loadingIndicator: UIActivityIndicatorView = {
+        let indicator = UIActivityIndicatorView(style: .large)
+        indicator.color = .white
+        indicator.hidesWhenStopped = true
+        return indicator
+    }()
+
+    /// 라이브 포토일 때만 imageView 위에 얹는다 — imageView가 확대 대상이라 같이 확대된다
+    private var livePhotoView: PHLivePhotoView?
+    var hasLivePhoto: Bool { livePhotoView?.livePhoto != nil }
+
     // MARK: - Init
 
     override init(frame: CGRect) {
@@ -45,17 +58,29 @@ final class ImageViewerCell: UICollectionViewCell, UIScrollViewDelegate {
 
     override func layoutSubviews() {
         super.layoutSubviews()
+        // 스크롤뷰 크기(오토레이아웃)는 contentView 레이아웃 때 정해진다 — 먼저 확정해야 이미지 자리를 계산할 수 있다
+        // (안 하면 이미지가 바로 들어온 새 셀은 크기 0으로 계산된 채 남아 안 보인다)
+        contentView.layoutIfNeeded()
         updateImageFrame()
     }
 
     /// 재사용된 셀에 늦게 온 이미지가 그려지지 않게 비교하는 식별자
     var currentPhotoId: String?
+    /// 화면 밖으로 나가 재사용되면 아직 안 끝난 원본 불러오기를 취소한다
+    var imageLoadTask: Task<Void, Never>?
 
     override func prepareForReuse() {
         super.prepareForReuse()
         imageView.image = nil
         scrollView.zoomScale = 1.0
         currentPhotoId = nil
+        imageLoadTask?.cancel()
+        imageLoadTask = nil
+        livePhotoView?.stopPlayback()
+        livePhotoView?.removeFromSuperview()
+        livePhotoView = nil
+        imageView.isUserInteractionEnabled = false
+        loadingIndicator.startAnimating()
     }
 
     // MARK: - Configure
@@ -66,6 +91,9 @@ final class ImageViewerCell: UICollectionViewCell, UIScrollViewDelegate {
         contentView.addSubview(scrollView)
         scrollView.addSubview(imageView)
         scrollView.snp.makeConstraints { $0.edges.equalToSuperview() }
+        contentView.addSubview(loadingIndicator)
+        loadingIndicator.snp.makeConstraints { $0.center.equalToSuperview() }
+        loadingIndicator.startAnimating()
 
         let doubleTap = UITapGestureRecognizer(target: self, action: #selector(handleDoubleTap(_:)))
         doubleTap.numberOfTapsRequired = 2
@@ -74,8 +102,23 @@ final class ImageViewerCell: UICollectionViewCell, UIScrollViewDelegate {
 
     func configure(image: UIImage?) {
         imageView.image = image
+        if image == nil { loadingIndicator.startAnimating() } else { loadingIndicator.stopAnimating() }
         scrollView.zoomScale = 1.0
         updateImageFrame()
+    }
+
+    func setLivePhoto(_ livePhoto: PHLivePhoto?) {
+        guard let livePhoto else { return }
+        if livePhotoView == nil {
+            let view = PHLivePhotoView(frame: imageView.bounds)
+            view.contentMode = .scaleAspectFit
+            view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            imageView.addSubview(view)
+            // 꺼져 있으면 하위 뷰인 PHLivePhotoView의 길게 누르기 제스처가 터치를 못 받는다
+            imageView.isUserInteractionEnabled = true
+            livePhotoView = view
+        }
+        livePhotoView?.livePhoto = livePhoto
     }
 
     private func updateImageFrame() {
