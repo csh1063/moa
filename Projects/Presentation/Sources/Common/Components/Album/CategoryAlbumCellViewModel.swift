@@ -30,38 +30,38 @@ struct CategoryAlbumCellViewModel: AlbumCellViewModel {
         self.photoCount = album.photoCount
         self.album = album
 
-        // album.name == 카테고리 key
-        switch album.name {
-        case "food":
-            systemIconName = "lucide_utensils"
-            iconColor = Theme.primary
-        case "nature":
-            systemIconName = "lucide_leaf"
-            iconColor = Theme.positive
-        case "city":
-            systemIconName = "lucide_building_2"
-            iconColor = Theme.secondary
-        case "event":
-            systemIconName = "lucide_star"
-            iconColor = Theme.accent
-        case "animal":
-            systemIconName = "lucide_paw_print"
-            iconColor = UIColor("#A0784E")
-        case "text_document":
-            systemIconName = "lucide_file_text"
-            iconColor = Theme.textSecondary
-        case "sports":
-            systemIconName = "lucide_activity"
-            iconColor = Theme.warning
-        case "vehicle":
-            systemIconName = "lucide_car"
-            iconColor = UIColor("#6B7AFF")
+        // album.name == PhotoCategoriesRule.json의 한글 키(로케일 무관)
+        (systemIconName, iconColor) = Self.icon(forCategoryName: album.name)
+    }
+
+    /// 카테고리(컬렉션) 앨범 아이콘·색 — 메인 컬렉션 셀과 여행 분류순 줄 제목이 같이 쓴다
+    static func icon(forCategoryName name: String) -> (iconName: String, color: UIColor) {
+        switch name {
+        case "사람":
+            return ("lucide_user_round", Theme.primary)
+        case "여행":
+            return ("lucide_tickets", Theme.secondary)
+        case "자연":
+            return ("lucide_trees", Theme.positive)
+        case "음식":
+            return ("lucide_bowl_chopsticks", Theme.warning)
+        case "동물":
+            return ("lucide_paw_print", UIColor("#A0784E"))
+        case "특별한 날":
+            return ("lucide_party_popper", UIColor("#EE7BB0"))
+        case "공간":
+            return ("lucide_armchair", UIColor("#9B8AFB"))
+        case "문서와 쿠폰":
+            return ("lucide_square_dashed_text", UIColor("#8E9AAF"))
+        // 영상·라이브·연사 앨범은 영어 종류 키로 만든다(AutoAlbumUseCase.createMediaAlbumsCore)
         case "video":
-            systemIconName = "lucide_video"
-            iconColor = UIColor("#3A3A3C")
+            return ("lucide_video", UIColor("#3A3A3C"))
+        case "live":
+            return ("lucide_target", UIColor("#5B8DEF"))
+        case "burst":
+            return ("lucide_layers_horizontal", UIColor("#2FA9A0"))
         default:
-            systemIconName = "lucide_image"
-            iconColor = Theme.textTertiary
+            return ("lucide_image", Theme.textTertiary)
         }
     }
 }

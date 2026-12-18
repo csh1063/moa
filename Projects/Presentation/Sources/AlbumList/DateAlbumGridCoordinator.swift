@@ -29,12 +29,13 @@ public final class DateAlbumGridCoordinator: BaseCoordinator {
 
     public override func start() {
         let viewModel = diContainer.makePhotoLibraryViewModel(tabbarViewModel: tabbarViewModel)
-        viewModel.onAction = { [weak self] action in
+        viewModel.onAction = { [weak self, weak viewModel] action in
             switch action {
             case .selectPhoto(let photoDetails, let index):
-                self?.showDetail(photoDetails, index: index)
+                self?.showDetail(photoDetails, index: index, deletingWith: viewModel)
             }
         }
+        bindAlert(from: viewModel)
 
         let vc = DateAlbumGridViewController(viewModel: viewModel)
         vc.onBack = { [weak self] in
@@ -47,16 +48,17 @@ public final class DateAlbumGridCoordinator: BaseCoordinator {
 
     private func pop() {
         navigationController.popViewController(animated: true)
-        self.remove(coordinator: self)
     }
 
-    private func showDetail(_ photoDetails: [PhotoDetail], index: Int) {
-        let vm = diContainer.makeImageViewerViewModel(photoDetails: photoDetails, index: index)
-        vm.onAction = { [weak self] action in
+    private func showDetail(_ photoDetails: [PhotoDetail], index: Int, deletingWith owner: PhotoLibraryViewModel?) {
+        let vm = diContainer.makeImageViewerViewModel(photoDetails: photoDetails, index: index, canDelete: owner != nil)
+        vm.onAction = { [weak self, weak owner, weak vm] action in
             switch action {
             case .pageChanged(let id):
                 (self?.viewController as? DateAlbumGridViewController)?.scrollToItem(id: id)
             case .selectionChanged: break
+            case .deleteRequested(let id):
+                owner?.send(.deleteFromViewer(id: id) { vm?.send(.photoDeleted(id: id)) })
             }
         }
         let vc = ImageViewerViewController(viewModel: vm)

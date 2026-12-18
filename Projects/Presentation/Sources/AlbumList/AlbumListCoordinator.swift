@@ -56,7 +56,6 @@ public final class AlbumListCoordinator: BaseCoordinator {
 
     private func pop() {
         navigationController.popViewController(animated: true)
-        self.remove(coordinator: self)
     }
 
     func moveDetail(album: Album, isSelectMode: Bool) {

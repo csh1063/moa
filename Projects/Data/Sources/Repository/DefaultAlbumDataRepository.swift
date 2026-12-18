@@ -149,14 +149,16 @@ public final class DefaultAlbumDataRepository: AlbumDataRepository {
         return try context.fetch(descriptor).map { $0.toDomain() }
     }
 
-    public func fetchPhotosWithMemberships(albumId: UUID) throws -> (photos: [Photo], memberships: [String: Set<UUID>]) {
+    public func fetchPhotos(in albumId: UUID, alsoIn otherAlbumId: UUID) throws -> [Photo] {
         let context = ModelContext(container)
-        var descriptor = albumPhotosDescriptor(albumId: albumId)
-        // 사진마다 albums를 따로 읽으면(N+1) 수천 장에서 몇 초씩 걸려서 한 번에 당겨온다
-        descriptor.relationshipKeyPathsForPrefetching = [\.albums]
-        let entities = try context.fetch(descriptor)
-        let memberships = Dictionary(entities.map { ($0.localIdentifier, Set($0.albums.map(\.id))) }, uniquingKeysWith: { first, _ in first })
-        return (entities.map { $0.toDomain() }, memberships)
+        // 사진마다 albums를 읽어 앱에서 거르면 prefetch를 줘도 사진마다 따로 읽혀(여행 4,870장·소속 18,301개에 4.6초) DB 조건으로 거른다
+        let descriptor = FetchDescriptor<PhotoEntity>(
+            predicate: #Predicate { photo in
+                photo.albums.contains { $0.id == albumId } && photo.albums.contains { $0.id == otherAlbumId }
+            },
+            sortBy: [SortDescriptor(\.createdAt, order: .reverse)]
+        )
+        return try context.fetch(descriptor).map { $0.toDomain() }
     }
 
     /// 이 인물 앨범 얼굴들의 사진별 boundingBox(정규화, 원점 좌하단)

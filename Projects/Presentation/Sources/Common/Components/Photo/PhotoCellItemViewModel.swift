@@ -17,15 +17,16 @@ struct PhotoCellItemViewModel: Hashable {
     var isSelected: Bool = false            // 선택 상태
     var isFavorite: Bool = false            // 즐겨찾기
     var isUnanalysis: Bool
-    let isVideo: Bool
+    let mediaKind: PhotoMediaKind
+    var isVideo: Bool { mediaKind == .video }
 
 //    let photo: PhotoInAlbum
 
-    init(localIdentifier: String, isUnanalysis: Bool = false, isVideo: Bool = false) {
+    init(localIdentifier: String, isUnanalysis: Bool = false, mediaKind: PhotoMediaKind = .photo) {
         self.localIdentifier = localIdentifier
         self.formattedDate = ""
         self.isUnanalysis = isUnanalysis
-        self.isVideo = isVideo
+        self.mediaKind = mediaKind
     }
 //    init(photo: PhotoInAlbum, imageLoader: any ImageLoadable) {
 //        self.localIdentifier = photo.localIdentifier

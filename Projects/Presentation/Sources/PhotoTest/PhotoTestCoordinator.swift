@@ -39,6 +39,5 @@ public final class PhotoTestCoordinator: BaseCoordinator {
 
     private func pop() {
         navigationController.popViewController(animated: true)
-        self.remove(coordinator: self)
     }
 }

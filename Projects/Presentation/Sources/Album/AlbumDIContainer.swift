@@ -53,7 +53,8 @@ public final class AlbumDIContainer {
         PhotoLibraryDIContainer(
             photoLibraryRepository: appDIContainer.photoLibraryRepository,
             photoDataRepository: appDIContainer.photoDataRepository,
-            labelDataRepository: appDIContainer.photoLabelDataRepository
+            labelDataRepository: appDIContainer.photoLabelDataRepository,
+            albumDataRepository: appDIContainer.albumDataRepository
         )
     }
 

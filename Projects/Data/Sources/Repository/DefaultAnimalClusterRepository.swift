@@ -63,6 +63,8 @@ public final class DefaultAnimalClusterRepository: AnimalClusterRepository {
         debugLog("📊 총 \(clusterResults.count)개 클러스터 생성 (leftover \(leftoverCount)개)")
 
         let entityById = Dictionary(uniqueKeysWithValues: allEntities.map { ($0.id, $0) })
+        // 적용하면서 멤버가 다른 묶음으로 옮겨지므로, 옮기기 전 소속을 먼저 떠 둔다
+        let previousClusterById: [UUID: AnimalClusterEntity] = allEntities.reduce(into: [:]) { if let cluster = $1.cluster { $0[$1.id] = cluster } }
         var animalIndex = try nextAlbumNumber(context: context)
 
         for result in clusterResults {
@@ -70,6 +72,7 @@ public final class DefaultAnimalClusterRepository: AnimalClusterRepository {
                 result,
                 context: context,
                 entityById: entityById,
+                previousClusterById: previousClusterById,
                 blacklistSets: blacklistSets,
                 existingClusters: &existingClusters,
                 animalIndex: &animalIndex,
@@ -106,6 +109,7 @@ public final class DefaultAnimalClusterRepository: AnimalClusterRepository {
         _ result: ClusterResult<AnimalEmbedding>,
         context: ModelContext,
         entityById: [UUID: AnimalEmbeddingEntity],
+        previousClusterById: [UUID: AnimalClusterEntity],
         blacklistSets: [Set<UUID>],
         existingClusters: inout [AnimalClusterEntity],
         animalIndex: inout Int,
@@ -125,7 +129,10 @@ public final class DefaultAnimalClusterRepository: AnimalClusterRepository {
         let cluster: AnimalClusterEntity
         let album: AlbumEntity
 
-        if let matched = findMatchingCluster(centroid: result.centroid, in: existingClusters, dim: dim),
+        // 멤버 과반이 원래 있던 묶음을 먼저 쓰고(ClusterMatching), 그런 묶음이 없을 때만 중심값으로 찾는다
+        let previousCluster = ClusterMatching.previousOwner(of: result.embeddings.map { previousClusterById[$0.id] })
+            .flatMap { $0.album == nil ? nil : $0 }
+        if let matched = previousCluster ?? findMatchingCluster(centroid: result.centroid, in: existingClusters, dim: dim),
            let matchedAlbum = matched.album {
             cluster = matched
             album = matchedAlbum

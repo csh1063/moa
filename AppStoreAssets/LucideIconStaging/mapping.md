@@ -52,3 +52,24 @@
 
 49개 SVG 다운로드 완료: `/private/tmp/claude-501/.../scratchpad/lucide_icons/*.svg`
 출처: unpkg.com/lucide-static (공식 CDN), ISC 라이선스
+
+## 12/12 추가 (라이브 포토·연사)
+| 용도 | Lucide | 에셋 |
+|---|---|---|
+| 라이브 포토 표시 | target | lucide_target |
+| 연사 표시 | layers를 시계방향 90° 회전(직접 수정, `<g transform="rotate(90 12 12)">`) | lucide_layers_horizontal |
+
+## 12/12 변경 (앨범 아이콘 겹침 정리)
+| 용도 | 이전 | Lucide | 에셋 |
+|---|---|---|---|
+| 앨범 탭·빈 화면·분석 진행 행 | layers | book-image | lucide_book_image |
+| 카테고리 사람 | (기본 image) | user-round | lucide_user_round |
+| 카테고리 여행 | (기본 image) | tickets | lucide_tickets |
+| 카테고리 자연 | leaf | trees | lucide_trees |
+| 카테고리 음식 | utensils | bowl-chopsticks | lucide_bowl_chopsticks |
+| 카테고리 동물 | paw-print | paw-print | lucide_paw_print |
+| 카테고리 특별한 날 | star | party-popper | lucide_party_popper |
+| 카테고리 공간 | building-2 | armchair | lucide_armchair |
+| 카테고리 문서와 쿠폰 | file-text | square-dashed-text | lucide_square_dashed_text |
+
+안 쓰게 돼서 삭제: layers, utensils, leaf, building-2, star, activity, car

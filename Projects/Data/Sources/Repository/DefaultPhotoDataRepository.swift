@@ -263,12 +263,23 @@ public final class DefaultPhotoDataRepository: PhotoDataRepository {
         return try context.fetch(fetchDescriptor).first?.toDomain()
     }
 
-    public func fetchVideos() throws -> [Photo] {
+    public func fetchVideoIdentifiers() throws -> [String] {
         let context = ModelContext(container)
-        let fetchDescriptor = FetchDescriptor<PhotoEntity>(
+        var fetchDescriptor = FetchDescriptor<PhotoEntity>(
             predicate: #Predicate { $0.isVideo == true }
         )
-        return try context.fetch(fetchDescriptor).map { $0.toDomain() }
+        fetchDescriptor.propertiesToFetch = [\.localIdentifier]
+        return try context.fetch(fetchDescriptor).map { $0.localIdentifier }
+    }
+
+    public func fetchExistingIdentifiers(in identifiers: [String]) throws -> [String] {
+        guard !identifiers.isEmpty else { return [] }
+        let context = ModelContext(container)
+        var fetchDescriptor = FetchDescriptor<PhotoEntity>(
+            predicate: #Predicate { identifiers.contains($0.localIdentifier) }
+        )
+        fetchDescriptor.propertiesToFetch = [\.localIdentifier]
+        return try context.fetch(fetchDescriptor).map { $0.localIdentifier }
     }
 
     public func fetchLocationUnanalyzed() throws -> [Photo] {
@@ -278,30 +289,6 @@ public final class DefaultPhotoDataRepository: PhotoDataRepository {
             predicate: #Predicate { $0.latitude != nil && $0.isoCountryCode == nil }
         )
         return try context.fetch(fetchDescriptor).map { $0.toDomain() }
-    }
-
-    public func fetchSyncPhotoId(byAlbum localIdentifier: UUID) throws -> String? {
-        let context = ModelContext(container)
-        // 관계 predicate로 조회하면 다른 컨텍스트의 변경이 늦게 반영돼서 앨범을 먼저 찾아 album.photos로 읽는다
-        let albumDescriptor = FetchDescriptor<AlbumEntity>(
-            predicate: #Predicate { $0.id == localIdentifier }
-        )
-        guard let album = try context.fetch(albumDescriptor).first else { return nil }
-
-        // 대표 사진이 앨범에서 없어졌을 때만 다시 고른다(인물 앨범 화질 기준 대표 유지)
-        album.repairCoverIfMissing()
-        try context.save()
-        return album.coverPhotoIdentifier
-    }
-
-    public func fetchSyncPhotoCount(byAlbum localIdentifier: UUID) throws -> Int {
-        let context = ModelContext(container)
-        let albumDescriptor = FetchDescriptor<AlbumEntity>(
-            predicate: #Predicate { $0.id == localIdentifier }
-        )
-        guard let album = try context.fetch(albumDescriptor).first else { return 0 }
-
-        return album.photos.count
     }
 
     public func fetchPhotoIdentifiers(from startDate: Date, to endDate: Date) throws -> [String] {

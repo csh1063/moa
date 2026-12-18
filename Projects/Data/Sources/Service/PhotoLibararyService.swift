@@ -197,6 +197,25 @@ public final class PhotoLibraryService {
         return (0..<result.count).map { result.object(at: $0).localIdentifier }
     }
 
+    public func getLivePhotoIds() async throws -> [String] {
+        let options = PHFetchOptions()
+        options.predicate = NSPredicate(format: "(mediaSubtypes & %d) != 0", PHAssetMediaSubtype.photoLive.rawValue)
+        let result = PHAsset.fetchAssets(with: .image, options: options)
+        return (0..<result.count).map { result.object(at: $0).localIdentifier }
+    }
+
+    /// representsBurst는 조건 키로 못 쓴다(공식 문서 지원 키 목록에 없음) — burstIdentifier로 먼저 좁힌 뒤
+    /// 그리드 아이콘과 같은 기준(mediaKind)으로 대표 사진만 남긴다. 연사에서 골라 남긴 사진은 burstIdentifier가 있어도 일반 사진이다
+    public func getBurstPhotoIds() async throws -> [String] {
+        let options = PHFetchOptions()
+        options.predicate = NSPredicate(format: "burstIdentifier != nil")
+        let result = PHAsset.fetchAssets(with: .image, options: options)
+        return (0..<result.count).compactMap {
+            let asset = result.object(at: $0)
+            return asset.mediaKind == .burst ? asset.localIdentifier : nil
+        }
+    }
+
     public func getPhotoIds() async throws -> [String] {
 
         let result: PHFetchResult<PHAsset>
@@ -315,10 +334,55 @@ public final class PhotoLibraryService {
         }
     }
 
+    /// 라이브가 아니면 nil — 저화질 콜백은 건너뛰고 최종 결과만 돌려준다
+    public func loadLivePhoto(id: String) async throws -> PHLivePhoto? {
+        guard let asset = await getAsset(id: id), asset.mediaSubtypes.contains(.photoLive) else { return nil }
+
+        let options = PHLivePhotoRequestOptions()
+        options.deliveryMode = .highQualityFormat
+        options.isNetworkAccessAllowed = true
+
+        return await withCheckedContinuation { continuation in
+            let lock = NSLock()
+            var didResume = false
+            imageManager.requestLivePhoto(for: asset, targetSize: PHImageManagerMaximumSize, contentMode: .aspectFit, options: options) { livePhoto, info in
+                let isDegraded = (info?[PHImageResultIsDegradedKey] as? Bool) ?? false
+                guard !isDegraded else { return }
+                lock.lock()
+                defer { lock.unlock() }
+                guard !didResume else { return }
+                didResume = true
+                continuation.resume(returning: livePhoto)
+            }
+        }
+    }
+
+    /// 연사 묶음 전체(대표 포함, 찍은 순서) — 연사가 아니면 빈 배열
+    public func getBurstAssets(of id: String) async -> [PHAsset] {
+        guard let asset = await getAsset(id: id), let burstIdentifier = asset.burstIdentifier else { return [] }
+        let options = PHFetchOptions()
+        options.includeAllBurstAssets = true
+        options.sortDescriptors = [NSSortDescriptor(key: "creationDate", ascending: true)]
+        let result = PHAsset.fetchAssets(withBurstIdentifier: burstIdentifier, options: options)
+        return result.objects(at: IndexSet(0..<result.count))
+    }
+
+    public func getAssets(ids: [String]) async throws -> [PHAsset] {
+        guard !ids.isEmpty else { return [] }
+        return await fetchAssets(ids: ids)
+    }
+
+    /// 한 화면에 한꺼번에 뜰 사진들의 정보를 한 번에 읽어 캐시에 넣는다 — 한 장씩 물으면 사진 앱이 줄 세워 처리해서 느리다
+    public func preloadAssets(ids: [String]) async {
+        let missing = await assetCache.missing(ids)
+        guard !missing.isEmpty else { return }
+        await assetCache.set(await fetchAssets(ids: missing))
+    }
+
     public func getLocationPhoto(ids: [String]) async throws -> [PHAsset] {
         let assets = PHAsset.fetchAssets(
             withLocalIdentifiers: ids,
-            options: nil
+            options: Self.byIdentifierOptions()
         )
 
         var photosWithLocation: [PHAsset] = []
@@ -331,7 +395,7 @@ public final class PhotoLibraryService {
     }
 
     public func deletePhotos(localIdentifiers: [String]) async throws {
-        let assets = PHAsset.fetchAssets(withLocalIdentifiers: localIdentifiers, options: nil)
+        let assets = PHAsset.fetchAssets(withLocalIdentifiers: localIdentifiers, options: Self.byIdentifierOptions())
         let assetsArray = assets.objects(at: IndexSet(0..<assets.count)) as NSArray
 
         try await PHPhotoLibrary.shared().performChanges {
@@ -339,12 +403,19 @@ public final class PhotoLibraryService {
         }
     }
 
+    /// id로 콕 집어 찾을 때 쓰는 옵션 — 기본값이면 연사의 대표 외 사진은 id를 줘도 결과에서 빠진다(연사 넘겨 보기가 빈 화면이던 원인)
+    private static func byIdentifierOptions() -> PHFetchOptions {
+        let options = PHFetchOptions()
+        options.includeAllBurstAssets = true
+        return options
+    }
+
     private func getAsset(id: String) async -> PHAsset? {
 
 //        if let cached = assetCache[id] { return cached }
         if let cached = await assetCache.get(id) { return cached }
 
-        let fetched = PHAsset.fetchAssets(withLocalIdentifiers: [id], options: nil).firstObject
+        let fetched = await fetchAssets(ids: [id]).first
         if let asset = fetched {
             await assetCache.set(id, asset: asset)
         }
@@ -352,6 +423,19 @@ public final class PhotoLibraryService {
 //            self.assetCache[id] = asset
 //        }
         return fetched
+    }
+
+    /// 사진 앱에 묻는 호출은 끝날 때까지 스레드를 붙잡는다 — Swift 공용 작업 스레드(코어 수만큼)에서 부르면 사진 앱이 느릴 때
+    /// 상관없는 작업까지 줄을 서게 돼서 전용 대기열에서 돌린다
+    private static let fetchQueue = DispatchQueue(label: "moa.photokit.fetch", qos: .userInitiated)
+
+    private func fetchAssets(ids: [String]) async -> [PHAsset] {
+        await withCheckedContinuation { continuation in
+            Self.fetchQueue.async {
+                let result = PHAsset.fetchAssets(withLocalIdentifiers: ids, options: Self.byIdentifierOptions())
+                continuation.resume(returning: result.objects(at: IndexSet(0..<result.count)))
+            }
+        }
     }
 
     func startCaching(for assets: [PHAsset], targetSize: CGSize) {
@@ -388,6 +472,7 @@ actor AssetCache {
     private var cache: [String: PHAsset] = [:]
 
     func get(_ id: String) -> PHAsset? { cache[id] }
+    func missing(_ ids: [String]) -> [String] { ids.filter { cache[$0] == nil } }
     func set(_ id: String, asset: PHAsset) { cache[id] = asset }
     func set(_ assets: [PHAsset]) {
         for asset in assets { cache[asset.localIdentifier] = asset }

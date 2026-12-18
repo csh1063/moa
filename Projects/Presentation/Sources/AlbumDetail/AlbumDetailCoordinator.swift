@@ -31,9 +31,9 @@ public final class AlbumDetailCoordinator: BaseCoordinator {
 
     public override func start() {
         let viewModel = diContainer.makeAlbumDetailViewModel()
-        wireActions(of: viewModel)
-
         let vc = AlbumDetailViewController(viewModel: viewModel)
+        self.delegate = viewModel
+        wireActions(of: viewModel, screen: vc)
 
         navigationController.pushViewController(vc, animated: true)
         self.viewController = vc
@@ -43,20 +43,24 @@ public final class AlbumDetailCoordinator: BaseCoordinator {
     func presentAlbumMenu(album: Album) {
         let viewModel = diContainer.makeAlbumDetailViewModel()
         self.menuViewModel = viewModel
-        wireActions(of: viewModel)
+        self.delegate = viewModel
+        wireActions(of: viewModel, screen: nil)
         showAlbumOptions(album: album)
     }
 
-    private func wireActions(of viewModel: AlbumDetailViewModel) {
-        self.delegate = viewModel
-        viewModel.onAction = { [weak self] action in
+    /// screen: 이 viewModel의 화면(뷰어 스크롤·선택을 맞출 대상) — 길게 누르기 메뉴처럼 화면이 없으면 nil
+    /// delegate·viewController는 이 코디네이터의 원래 앨범 화면 것이라 여기서 바꾸지 않는다
+    private func wireActions(of viewModel: AlbumDetailViewModel, screen: AlbumDetailViewController?) {
+        viewModel.onAction = { [weak self, weak screen, weak viewModel] action in
             switch action {
             case .options(let album):
                 self?.showAlbumOptions(album: album)
             case .pop:
                 self?.pop()
             case .selectPhoto(let photoDetails, let index, let inSelectionMode):
-                self?.showDetail(photoDetails, index: index, inSelectionMode: inSelectionMode)
+                self?.showDetail(photoDetails, index: index, inSelectionMode: inSelectionMode, from: screen, deletingWith: viewModel)
+            case .viewPhotos(let photoDetails, let index):
+                self?.showDetail(photoDetails, index: index, inSelectionMode: false, from: nil, deletingWith: viewModel)
             case .pickMergeTarget(let candidates, let isTravel, let currentAlbum):
                 self?.showMergeTargetPicker(candidates: candidates, isTravel: isTravel, currentAlbum: currentAlbum)
             case .pickSplitClusters(let clusters):
@@ -79,7 +83,6 @@ public final class AlbumDetailCoordinator: BaseCoordinator {
 
     private func pop() {
         navigationController.popViewController(animated: true)
-        self.remove(coordinator: self)
     }
 
     func showAlbumRenameSheet(album: Album) {
@@ -374,6 +377,8 @@ public final class AlbumDetailCoordinator: BaseCoordinator {
                 pickerVC?.scrollToItem(id: id)
             case .selectionChanged(let identifiers):
                 pickerVC?.syncSelection(identifiers)
+            case .deleteRequested:
+                break
             }
         }
         let vc = ImageViewerViewController(viewModel: vm)
@@ -393,22 +398,25 @@ public final class AlbumDetailCoordinator: BaseCoordinator {
 //        navigationController.present(vc, animated: true)
 //    }
 
-    func showDetail(_ photoDetails: [PhotoDetail], index: Int, inSelectionMode: Bool) {
-        let albumDetailVC = viewController as? AlbumDetailViewController
-
+    /// deletingWith: 휴지통을 누르면 이 화면의 삭제(그리드와 같은 알림·동작)로 지운다 — nil이면 휴지통 없음
+    func showDetail(_ photoDetails: [PhotoDetail], index: Int, inSelectionMode: Bool,
+                    from albumDetailVC: AlbumDetailViewController?, deletingWith owner: AlbumDetailViewModel?) {
         let vm = diContainer.makeImageViewerViewModel(
             photoDetails: photoDetails,
             index: index,
             isSelectionMode: inSelectionMode,
-            selectedIdentifiers: albumDetailVC?.selectedIdentifiers ?? []
+            selectedIdentifiers: albumDetailVC?.selectedIdentifiers ?? [],
+            canDelete: owner != nil
         )
 
-        vm.onAction = { [weak albumDetailVC] action in
+        vm.onAction = { [weak albumDetailVC, weak owner, weak vm] action in
             switch action {
             case .pageChanged(let id):
                 albumDetailVC?.scrollToItem(id: id)
             case .selectionChanged(let identifiers):
                 albumDetailVC?.syncSelection(identifiers)
+            case .deleteRequested(let id):
+                owner?.send(.deleteFromViewer(id: id) { vm?.send(.photoDeleted(id: id)) })
             }
         }
 
@@ -420,12 +428,11 @@ public final class AlbumDetailCoordinator: BaseCoordinator {
 
     func startFiltered(title: String, photos: [Photo], sourceAlbumId: UUID) {
         let viewModel = diContainer.makeAlbumDetailViewModel(filteredTitle: title, photos: photos, sourceAlbumId: sourceAlbumId)
-        wireActions(of: viewModel)
-
         let vc = AlbumDetailViewController(viewModel: viewModel)
+        wireActions(of: viewModel, screen: vc)
+        // viewController는 바꾸지 않는다 — 상위 코디네이터가 "이 화면이 닫히면 코디네이터 정리"의 기준으로 쓴다
+        // (더보기 화면으로 바꿔 두면 뒤로 갈 때 코디네이터가 통째로 정리돼 원래 화면 동작이 다 끊겼다)
         navigationController.pushViewController(vc, animated: true)
-        // viewController는 항상 지금 맨 위의 앨범 상세 화면을 가리켜야 한다
-        self.viewController = vc
     }
 
     /// 더보기로 들어간 화면의 "..." — 실제 앨범이 아니라서 병합/삭제 등은 없고 공유 한 줄뿐

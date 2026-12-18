@@ -35,6 +35,7 @@ public final class TabbarDIContainer {
 
         let autoAlbumUseCase = DefaultAutoAlbumUseCase(
             photoDataRepository: appDiContainer.photoDataRepository,
+            photoLibraryRepository: appDiContainer.photoLibraryRepository,
             albumDataRepository: appDiContainer.albumDataRepository,
             photoCategoryRepository: appDiContainer.photoCategoryRepository,
             userDefaultRepository: appDiContainer.userDefaultRepository,
@@ -66,7 +67,8 @@ public final class TabbarDIContainer {
         PhotoLibraryDIContainer(
             photoLibraryRepository: appDiContainer.photoLibraryRepository,
             photoDataRepository: appDiContainer.photoDataRepository,
-            labelDataRepository: appDiContainer.photoLabelDataRepository
+            labelDataRepository: appDiContainer.photoLabelDataRepository,
+            albumDataRepository: appDiContainer.albumDataRepository
         )
     }
 

@@ -46,14 +46,15 @@ public struct PhotoInAlbum: Hashable {
     public let longitude: Double?
     public var photo: Photo?
     public var isUnanalysis: Bool = false
-    public let isVideo: Bool
+    public let mediaKind: PhotoMediaKind
+    public var isVideo: Bool { mediaKind == .video }
 
-    public init(id: String, createdDate: Date? = nil, latitude: Double? = nil, longitude: Double? = nil, isVideo: Bool = false) {
+    public init(id: String, createdDate: Date? = nil, latitude: Double? = nil, longitude: Double? = nil, mediaKind: PhotoMediaKind = .photo) {
         self.localIdentifier = id
         self.createdDate = createdDate
         self.latitude = latitude
         self.longitude = longitude
-        self.isVideo = isVideo
+        self.mediaKind = mediaKind
     }
 
     public static func == (lhs: PhotoInAlbum, rhs: PhotoInAlbum) -> Bool {
