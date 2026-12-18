@@ -184,14 +184,10 @@ public final class PhotoLibraryViewModel: BaseViewModel {
             if isRefresh {
                 self.isLoading = true
             }
-            // 🧪 측정용(메인 이미지 늦게 뜨는 원인) — 결과 받으면 지운다
-            debugLog("🧪 [메인 이미지] 사진첩 읽기 시작, 시각 \(String(format: "%.2f", ProcessInfo.processInfo.systemUptime))")
             let photoList = try await self.useCase.fetchPhoto()
-            let publishStart = Date()
             self.libraryPhotos = photoList.photos
             self.totalCount = photoList.totalCount
             publish(photoList.photos)
-            debugLog("🧪 [메인 이미지] 사진첩 \(photoList.photos.count)장 메인에서 반영 \(String(format: "%.2f", Date().timeIntervalSince(publishStart)))초, 끝난 시각 \(String(format: "%.2f", ProcessInfo.processInfo.systemUptime))")
             self.hasNext = photoList.hasNext
         } catch {
 

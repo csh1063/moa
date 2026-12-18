@@ -104,4 +104,8 @@ public final class DefaultPhotoLibraryRepository: PhotoLibraryRepository {
             onImage(ImageData(cgImage: cgImage as? T), isFinal)
         }
     }
+
+    public func preloadAssets(ids: [String]) async {
+        await self.libraryService.preloadAssets(ids: ids)
+    }
 }

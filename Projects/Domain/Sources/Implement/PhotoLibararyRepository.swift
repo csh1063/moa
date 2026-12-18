@@ -39,6 +39,8 @@ public protocol PhotoLibraryRepository {
     func fetchAllPhotos(in collection: PHAssetCollection) async throws -> [PhotoInAlbum]
     /// 썸네일 전용 — 저화질 먼저, 그다음 고화질. onImage는 1~2번 불린다
     func loadImageProgressive<T>(id: String, size: CGSize, onImage: @escaping (ImageData<T>, _ isFinal: Bool) -> Void) async
+    /// 한 화면에 한꺼번에 뜰 사진들의 정보를 한 번에 미리 읽어 둔다 — 이후 이미지 로딩은 사진 앱에 따로 묻지 않는다
+    func preloadAssets(ids: [String]) async
 }
 
 extension PhotoLibraryRepository {

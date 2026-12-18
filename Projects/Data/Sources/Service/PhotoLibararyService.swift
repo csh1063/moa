@@ -297,14 +297,10 @@ public final class PhotoLibraryService {
         targetSize: CGSize,
         onImage: @escaping (CGImage?, _ isFinal: Bool) -> Void
     ) async {
-        // 🧪 측정용(메인 이미지 늦게 뜨는 원인) — 결과 받으면 지운다
-        let startedAt = ProcessInfo.processInfo.systemUptime
         guard let asset = await getAsset(id: id) else {
             onImage(nil, true)
             return
         }
-        let assetAt = ProcessInfo.processInfo.systemUptime
-        debugLog("🧪 [메인 이미지] \(id.prefix(8)) 서비스 시작 \(String(format: "%.2f", startedAt)), 사진 정보 \(String(format: "%.2f", assetAt - startedAt))초")
 
         let options = PHImageRequestOptions()
         options.resizeMode = .fast
@@ -319,7 +315,6 @@ public final class PhotoLibraryService {
             options: options
         ) { image, info in
             let isDegraded = info?[PHImageResultIsDegradedKey] as? Bool ?? false
-            debugLog("🧪 [메인 이미지] \(id.prefix(8)) 사진 앱 응답(\(isDegraded ? "저화질" : "고화질")) 요청 후 \(String(format: "%.2f", ProcessInfo.processInfo.systemUptime - assetAt))초, 시각 \(String(format: "%.2f", ProcessInfo.processInfo.systemUptime))")
             onImage(image?.cgImage, !isDegraded)
         }
     }
@@ -374,8 +369,14 @@ public final class PhotoLibraryService {
 
     public func getAssets(ids: [String]) async throws -> [PHAsset] {
         guard !ids.isEmpty else { return [] }
-        let result = PHAsset.fetchAssets(withLocalIdentifiers: ids, options: Self.byIdentifierOptions())
-        return result.objects(at: IndexSet(0..<result.count))
+        return await fetchAssets(ids: ids)
+    }
+
+    /// 한 화면에 한꺼번에 뜰 사진들의 정보를 한 번에 읽어 캐시에 넣는다 — 한 장씩 물으면 사진 앱이 줄 세워 처리해서 느리다
+    public func preloadAssets(ids: [String]) async {
+        let missing = await assetCache.missing(ids)
+        guard !missing.isEmpty else { return }
+        await assetCache.set(await fetchAssets(ids: missing))
     }
 
     public func getLocationPhoto(ids: [String]) async throws -> [PHAsset] {
@@ -414,7 +415,7 @@ public final class PhotoLibraryService {
 //        if let cached = assetCache[id] { return cached }
         if let cached = await assetCache.get(id) { return cached }
 
-        let fetched = PHAsset.fetchAssets(withLocalIdentifiers: [id], options: Self.byIdentifierOptions()).firstObject
+        let fetched = await fetchAssets(ids: [id]).first
         if let asset = fetched {
             await assetCache.set(id, asset: asset)
         }
@@ -422,6 +423,19 @@ public final class PhotoLibraryService {
 //            self.assetCache[id] = asset
 //        }
         return fetched
+    }
+
+    /// 사진 앱에 묻는 호출은 끝날 때까지 스레드를 붙잡는다 — Swift 공용 작업 스레드(코어 수만큼)에서 부르면 사진 앱이 느릴 때
+    /// 상관없는 작업까지 줄을 서게 돼서 전용 대기열에서 돌린다
+    private static let fetchQueue = DispatchQueue(label: "moa.photokit.fetch", qos: .userInitiated)
+
+    private func fetchAssets(ids: [String]) async -> [PHAsset] {
+        await withCheckedContinuation { continuation in
+            Self.fetchQueue.async {
+                let result = PHAsset.fetchAssets(withLocalIdentifiers: ids, options: Self.byIdentifierOptions())
+                continuation.resume(returning: result.objects(at: IndexSet(0..<result.count)))
+            }
+        }
     }
 
     func startCaching(for assets: [PHAsset], targetSize: CGSize) {
@@ -458,6 +472,7 @@ actor AssetCache {
     private var cache: [String: PHAsset] = [:]
 
     func get(_ id: String) -> PHAsset? { cache[id] }
+    func missing(_ ids: [String]) -> [String] { ids.filter { cache[$0] == nil } }
     func set(_ id: String, asset: PHAsset) { cache[id] = asset }
     func set(_ assets: [PHAsset]) {
         for asset in assets { cache[asset.localIdentifier] = asset }
