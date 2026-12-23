@@ -18,6 +18,8 @@ open class BaseCoordinator: NSObject {
     var showTabBar: (() -> Void)?
     /// 이 네비게이션 컨트롤러에서 화면이 바뀔 때마다(자식 코디네이터 포함) — 미니 진행률을 배지로 줄이는 신호
     var onNavigate: (() -> Void)?
+    /// 모달로 띄운 자식이 닫힐 때 — 부모가 자식 목록에서 빼도록 presentChild가 채운다
+    var onFinish: (() -> Void)?
 
     private var childCoordinators: [BaseCoordinator] = []
 
@@ -39,6 +41,18 @@ open class BaseCoordinator: NSObject {
 
     func remove(coordinator: BaseCoordinator) {
         childCoordinators.removeAll { $0 === coordinator }
+    }
+
+    /// 자식 코디네이터를 모달로 띄운다 — 모달은 내비게이션 뒤로가기로 닫히지 않아 didShow 정리에 안 걸려서,
+    /// 닫힐 때(자식이 onFinish를 부르거나 아래로 쓸어 닫기) 목록에서 뺀다. 안 빼면 닫힌 화면이 부모가 사라질 때까지 남는다
+    func presentChild(_ coordinator: BaseCoordinator, in modalNav: UINavigationController, from presenter: UIViewController?) {
+        coordinator.onFinish = { [weak self, weak coordinator] in
+            guard let coordinator else { return }
+            self?.remove(coordinator: coordinator)
+        }
+        modalNav.presentationController?.delegate = coordinator
+        start(coordinator: coordinator)
+        presenter?.present(modalNav, animated: true)
     }
 
     func bindAlert(from viewModel: BaseViewModel) {
@@ -82,5 +96,12 @@ extension BaseCoordinator: UINavigationControllerDelegate {
                 remove(coordinator: coordinator)
             }
         }
+    }
+}
+
+extension BaseCoordinator: UIAdaptivePresentationControllerDelegate {
+    /// 모달을 아래로 쓸어 닫았을 때 — 버튼으로 닫는 경우는 자식이 직접 onFinish를 부른다
+    public func presentationControllerDidDismiss(_ presentationController: UIPresentationController) {
+        onFinish?()
     }
 }

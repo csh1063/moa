@@ -16,9 +16,10 @@ public final class DefaultAlbumDataRepository: AlbumDataRepository {
 
     private let container: ModelContainer
 
-    private let albumsSubject = CurrentValueSubject<[Album], Never>([])
+    /// nil = 아직 한 번도 안 읽음 — 빈 배열로 시작하면 구독하자마자 "앨범 없음"을 받아 앨범 탭에 빈 화면이 잠깐 보였다
+    private let albumsSubject = CurrentValueSubject<[Album]?, Never>(nil)
     public var albumsPublisher: AnyPublisher<[Album], Never> {
-        albumsSubject.eraseToAnyPublisher()
+        albumsSubject.compactMap { $0 }.eraseToAnyPublisher()
     }
 
     public init(container: ModelContainer) {

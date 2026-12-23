@@ -55,7 +55,8 @@ public final class AlbumViewModel: BaseViewModel {
         let permission: AnyPublisher<PhotoPermission, Never>
     }
 
-    @Published private var sections = AlbumSectionsData()
+    /// nil = 아직 앨범을 안 읽음 — 빈 값으로 시작하면 읽기 전에 "앨범 없음" 화면이 잠깐 보였다
+    @Published private var sections: AlbumSectionsData?
     @Published private var albums: [Album] = []
     /// 섹션 만들기가 비동기라 늦게 끝난 옛 결과가 새 결과를 덮지 않게 순번을 맞춘다
     private var sectionBuildId = 0
@@ -95,7 +96,7 @@ public final class AlbumViewModel: BaseViewModel {
 
     public func transform() -> Output {
         return Output(
-            sections: $sections.eraseToAnyPublisher(),
+            sections: $sections.compactMap { $0 }.eraseToAnyPublisher(),
             albums: $albums.eraseToAnyPublisher(),
             isLoading: $isLoading.eraseToAnyPublisher(),
             permission: tabbarViewModel.transform().permission
@@ -154,6 +155,8 @@ public final class AlbumViewModel: BaseViewModel {
             await self.buildSections(from: albums)
         } catch {
             debugLog("loadAlbums 실패: \(error)")
+            // 못 읽었을 때 아무것도 없는 화면에 멈춰 있지 않게
+            if sections == nil { sections = AlbumSectionsData() }
         }
     }
 

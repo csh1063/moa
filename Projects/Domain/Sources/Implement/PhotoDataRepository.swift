@@ -26,6 +26,10 @@ public protocol PhotoDataRepository {
     /// 넘긴 id 중 DB에 있는 것만
     func fetchExistingIdentifiers(in identifiers: [String]) throws -> [String]
     func fetchAnalyzed() throws -> [String]
+    /// 주어진 id 중 분석한 사진만 — 전체를 꺼내지 않고 일부만 확인할 때
+    func fetchAnalyzed(among identifiers: [String]) throws -> [String]
+    /// 주어진 id 중 분석한 사진 수 — 기록을 꺼내지 않고 세기만 한다
+    func fetchAnalyzedCount(among identifiers: [String]) throws -> Int
     func fetchAnalyzedCount() throws -> Int
     func fetchLocationUnanalyzed() throws -> [Photo]
     func fetchAlbumUnclassified(limit: Int, offset: Int) throws -> [Photo]

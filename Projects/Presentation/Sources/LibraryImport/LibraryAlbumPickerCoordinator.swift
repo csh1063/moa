@@ -41,6 +41,6 @@ final class LibraryAlbumPickerCoordinator: BaseCoordinator {
 
     /// 모달로 띄운 화면이라 "뒤로"는 모달을 닫는다
     private func dismiss() {
-        navigationController.dismiss(animated: true)
+        navigationController.dismiss(animated: true) { [weak self] in self?.onFinish?() }
     }
 }

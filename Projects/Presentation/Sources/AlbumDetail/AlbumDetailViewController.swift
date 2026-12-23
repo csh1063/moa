@@ -270,7 +270,13 @@ final class AlbumDetailViewController: BaseViewController {
 
         output.name
             .receive(on: DispatchQueue.main)
-            .sink { [weak self] name in self?.naviView.setTitle(name) }
+            .sink { [weak self] name in
+                if name.isEmpty {
+                    self?.naviView.setTitle(AlbumDetailViewModel.unnamedTitle, color: Theme.textTertiary)
+                } else {
+                    self?.naviView.setTitle(name)
+                }
+            }
             .store(in: &cancellables)
 
         output.photos

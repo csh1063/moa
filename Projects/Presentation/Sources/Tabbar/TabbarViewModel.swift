@@ -64,7 +64,7 @@ public final class TabbarViewModel: BaseViewModel {
     enum Input {
         case analysis
         case reAutoAlbum
-        /// 자주가는 동네를 바꾼 뒤 여행 앨범 전체를 다시 만든다
+        /// 일상 속 동네를 바꾼 뒤 여행 앨범 전체를 다시 만든다
         case rebuildTravelAlbums
         case clear
         case permission

@@ -9,7 +9,10 @@
 import Foundation
 
 public protocol PhotoLibraryUseCase {
+    /// 사진첩 전체 — 미분석 표시는 아직 안 채운 상태(unanalyzedIds로 나눠서 채운다)
     func fetchPhoto() async throws -> PhotoList
+    /// 이 사진들 중 미분석으로 표시할 것 — 분석 기록 1만 장 넘게 한 번에 꺼내면 2초 걸려서(12/21) 화면에 보일 만큼씩 나눠 묻는다
+    func unanalyzedIds(among photos: [PhotoInAlbum]) async throws -> Set<String>
     func checkPermission() async throws -> PhotoPermission
     /// 사진 앱에서 지우고(시스템 확인창) 모아 기록도 지운다 — 기록을 지워야 그 사진이 든 모든 앨범의 개수·대표가 같이 정리된다
     func deletePhotos(ids: [String]) async throws
@@ -28,25 +31,14 @@ public class DefaultPhotoLibraryUseCase: PhotoLibraryUseCase {
     }
 
     public func fetchPhoto() async throws -> PhotoList {
+        try await self.repository.fetchPhotos()
+    }
 
-        let library = try await self.repository.fetchPhotos()
-
-        // 미분석 표시에는 id만 있으면 된다 — 위치 같은 사진 정보는 뷰어가 보고 있는 사진 것만 따로 불러온다
-        let analyzedIds = Set(try dataRepository.fetchAnalyzed())
-
-        let updatedPhotos = library.photos.map { libraryPhoto -> PhotoInAlbum in
-            var updatedPhoto = libraryPhoto
-            // 영상은 분석 대상이 아니라 미분석으로 표시하지 않는다
-            updatedPhoto.isUnanalysis = !libraryPhoto.isVideo && !analyzedIds.contains(libraryPhoto.localIdentifier)
-            return updatedPhoto
-        }
-
-        return PhotoList(
-            title: library.title,
-            photos: updatedPhotos,
-            hasNext: library.hasNext,
-            totalCount: library.totalCount
-        )
+    public func unanalyzedIds(among photos: [PhotoInAlbum]) async throws -> Set<String> {
+        // 영상은 분석 대상이 아니라 미분석으로 표시하지 않는다
+        let candidates = photos.filter { !$0.isVideo }.map(\.localIdentifier)
+        let analyzed = Set(try dataRepository.fetchAnalyzed(among: candidates))
+        return Set(candidates.filter { !analyzed.contains($0) })
     }
 
     public func checkPermission() async throws -> PhotoPermission {

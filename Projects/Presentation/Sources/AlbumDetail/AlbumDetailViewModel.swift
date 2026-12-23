@@ -198,9 +198,12 @@ public final class AlbumDetailViewModel: BaseViewModel {
         bind()
     }
 
-    private static func computedAlbumName(for album: Album) -> String {
-        ((album.from == "face" || album.from == "animal") && !album.isRenamed) ? " " : album.displayName
+    /// 이름 안 정한 인물·반려동물 앨범은 내부 번호가 보이지 않게 빈 문자열 — 상세 화면 제목과 앨범 메뉴 제목은 unnamedTitle을 연하게 보여 준다
+    static func computedAlbumName(for album: Album) -> String {
+        ((album.from == "face" || album.from == "animal") && !album.isRenamed) ? "" : album.displayName
     }
+
+    static var unnamedTitle: String { String(localized: "이름 없음", bundle: .module) }
 
     public func transform() -> Output {
         Output(
@@ -271,7 +274,7 @@ public final class AlbumDetailViewModel: BaseViewModel {
         case .tapMore(let sectionId):
             guard let album, let section = categorySections?.first(where: { $0.id == sectionId }) else { return }
             onAction?(.showFiltered(
-                title: "\(section.title) · \(albumName)",
+                title: albumName.isEmpty ? section.title : "\(section.title) · \(albumName)",
                 photos: section.photos,
                 sourceAlbumId: album.id
             ))

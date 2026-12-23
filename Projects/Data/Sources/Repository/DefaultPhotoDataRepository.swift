@@ -222,18 +222,59 @@ public final class DefaultPhotoDataRepository: PhotoDataRepository {
     }
 
     public func fetchAnalyzed() throws -> [String] {
+        try clearLegacyAnalyzedAtIfNeeded()
         let context = ModelContext(container)
-        // 라벨이 하나도 없으면 분석 안 된 것으로 본다 — 예전 버전이 이미지 로드 실패·주소 저장에도 analyzedAt을 찍어서, 그런 사진이 다시 분석되게 한다
         var fetchDescriptor = FetchDescriptor<PhotoEntity>(
-            predicate: #Predicate { $0.analyzedAt != nil && !$0.labels.isEmpty }
+            predicate: #Predicate { $0.analyzedAt != nil }
         )
         fetchDescriptor.propertiesToFetch = [\.localIdentifier]
         return try context.fetch(fetchDescriptor).map { $0.localIdentifier }
     }
 
-    public func fetchAnalyzedCount() throws -> Int {
+    public func fetchAnalyzed(among identifiers: [String]) throws -> [String] {
+        try clearLegacyAnalyzedAtIfNeeded()
         let context = ModelContext(container)
-        return try context.fetchCount(FetchDescriptor<PhotoEntity>(predicate: #Predicate { $0.analyzedAt != nil && !$0.labels.isEmpty }))
+        var fetchDescriptor = FetchDescriptor<PhotoEntity>(
+            predicate: #Predicate { $0.analyzedAt != nil && identifiers.contains($0.localIdentifier) }
+        )
+        fetchDescriptor.propertiesToFetch = [\.localIdentifier]
+        return try context.fetch(fetchDescriptor).map { $0.localIdentifier }
+    }
+
+    public func fetchAnalyzedCount(among identifiers: [String]) throws -> Int {
+        try clearLegacyAnalyzedAtIfNeeded()
+        let context = ModelContext(container)
+        // 분석 기록을 1만 개 넘게 꺼내면 2초 걸려서(12/21) 세기만 한다 — 조건에 넣는 id 수가 너무 많지 않게 나눠서
+        var count = 0
+        var start = 0
+        while start < identifiers.count {
+            let chunk = Array(identifiers[start..<min(start + 1000, identifiers.count)])
+            count += try context.fetchCount(FetchDescriptor<PhotoEntity>(
+                predicate: #Predicate { $0.analyzedAt != nil && chunk.contains($0.localIdentifier) }
+            ))
+            start += 1000
+        }
+        return count
+    }
+
+    public func fetchAnalyzedCount() throws -> Int {
+        try clearLegacyAnalyzedAtIfNeeded()
+        let context = ModelContext(container)
+        return try context.fetchCount(FetchDescriptor<PhotoEntity>(predicate: #Predicate { $0.analyzedAt != nil }))
+    }
+
+    /// 예전 버전은 이미지 불러오기 실패·주소 저장에도 analyzedAt을 찍어서, 라벨 없이 "분석함"이 된 사진이 있다 — 한 번만 지워서 다음 분석 때 다시 분석되게 한다.
+    /// 지금은 실제로 분석했을 때만 찍어서 한 번 지우면 다시 안 생긴다. 매번 "라벨 1개 이상"으로 거르면 사진마다 라벨을 뒤져 2초씩 걸렸다(12/21 1만 3천 장)
+    private func clearLegacyAnalyzedAtIfNeeded() throws {
+        guard !UserDefaults.standard.bool(forKey: UserDefaultsKey.legacyAnalyzedAtCleared) else { return }
+        let context = ModelContext(container)
+        let wrong = try context.fetch(FetchDescriptor<PhotoEntity>(
+            predicate: #Predicate { $0.analyzedAt != nil && $0.labels.isEmpty }
+        ))
+        wrong.forEach { $0.analyzedAt = nil }
+        if !wrong.isEmpty { try context.save() }
+        UserDefaults.standard.set(true, forKey: UserDefaultsKey.legacyAnalyzedAtCleared)
+        debugLog("🧹 [분석 기록 정리] 라벨 없이 분석함으로 찍힌 사진 \(wrong.count)장 되돌림")
     }
 
     public func fetchHasCoordinators() throws -> [Photo] {

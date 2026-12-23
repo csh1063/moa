@@ -65,59 +65,57 @@ public final class PhotoLibraryService {
 
     public func getPhotoList(from collection: PHAssetCollection? = nil, page: Int = -1, pageCount: Int = 300, reload: Bool = false) async throws -> PhotoAssetListEntity {
 
-        let result: PHFetchResult<PHAsset>
-
-        if let collection {
-            if let savedResult = self.pHResultMap[collection], !reload {
-                result = savedResult
-            } else {
-                result = PHAsset.fetchAssets(in: collection, options: .defaultOptions)
-                self.pHResultMap[collection] = result
-            }
+        let saved: PHFetchResult<PHAsset>?
+        if reload {
+            saved = nil
+        } else if let collection {
+            saved = self.pHResultMap[collection]
         } else {
-            if let savedAll = self.allPhotos, !reload {
-                result = savedAll
+            saved = self.allPhotos
+        }
+
+        // 전체 조회와 페이지 사진 꺼내기는 사진 수만큼 오래 걸려서 전용 대기열에서 — 공용 작업 스레드를 붙잡지 않게
+        let (result, photos, rangeEnd) = await onFetchQueue { () -> (PHFetchResult<PHAsset>, [PhotoAssetEntity], Int) in
+            let result: PHFetchResult<PHAsset>
+            if let saved {
+                result = saved
+            } else if let collection {
+                result = PHAsset.fetchAssets(in: collection, options: .defaultOptions)
             } else {
                 result = PHAsset.fetchAssets(with: .defaultOptions)
             }
+
+            let totalCount = result.count
+            let rangeStart: Int
+            let rangeEnd: Int
+
+            if page < 0 {
+                rangeStart = 0
+                rangeEnd = totalCount
+            } else {
+                let realPage = max(1, page)
+                let start = (realPage - 1) * pageCount
+                let end = start + pageCount
+                rangeStart = min(start, totalCount)
+                rangeEnd = min(end, totalCount)
+            }
+
+            // 정렬은 조회 옵션(defaultOptions: 만든 날짜 → 수정 날짜, 최신순)에서 이미 돼서 다시 하지 않는다 — 사진마다 날짜를 꺼내 1만 장 넘게 다시 정렬하던 것
+            let photos = (rangeStart..<rangeEnd).map { PhotoAssetEntity(asset: result.object(at: $0)) }
+            return (result, photos, rangeEnd)
         }
 
-        let totalCount = result.count
-        let rangeStart: Int
-        let rangeEnd: Int
-
-        if page < 0 {
-            rangeStart = 0
-            rangeEnd = totalCount
-        } else {
-            let realPage = max(1, page)
-            let start = (realPage - 1) * pageCount
-            let end = start + pageCount
-            rangeStart = min(start, totalCount)
-            rangeEnd = min(end, totalCount)
+        if let collection, saved == nil {
+            self.pHResultMap[collection] = result
         }
-
-        let photos = (rangeStart..<rangeEnd).map { PhotoAssetEntity(asset: result.object(at: $0)) }
         // 사진마다 캐시용 Task를 따로 만들던 걸(수만 개) 한 번에 넣는다
         await assetCache.set(photos.map { $0.asset })
 
-        let sortedPhotos = photos.sorted {
-            let created0 = $0.asset.creationDate ?? Date.distantPast
-            let created1 = $1.asset.creationDate ?? Date.distantPast
-
-            if created0 == created1 {
-                return $0.asset.modificationDate ?? Date.distantPast
-                    > $1.asset.modificationDate ?? Date.distantPast
-            } else {
-                return created0 > created1
-            }
-        }
-
         return PhotoAssetListEntity(
             title: collection?.localizedTitle ?? "",
-            photos: sortedPhotos,
-            hasNext: rangeEnd < totalCount,
-            totalCount: totalCount
+            photos: photos,
+            hasNext: rangeEnd < result.count,
+            totalCount: result.count
         )
     }
 
@@ -429,12 +427,16 @@ public final class PhotoLibraryService {
     /// 상관없는 작업까지 줄을 서게 돼서 전용 대기열에서 돌린다
     private static let fetchQueue = DispatchQueue(label: "moa.photokit.fetch", qos: .userInitiated)
 
-    private func fetchAssets(ids: [String]) async -> [PHAsset] {
+    private func onFetchQueue<T>(_ work: @escaping () -> T) async -> T {
         await withCheckedContinuation { continuation in
-            Self.fetchQueue.async {
-                let result = PHAsset.fetchAssets(withLocalIdentifiers: ids, options: Self.byIdentifierOptions())
-                continuation.resume(returning: result.objects(at: IndexSet(0..<result.count)))
-            }
+            Self.fetchQueue.async { continuation.resume(returning: work()) }
+        }
+    }
+
+    private func fetchAssets(ids: [String]) async -> [PHAsset] {
+        await onFetchQueue {
+            let result = PHAsset.fetchAssets(withLocalIdentifiers: ids, options: Self.byIdentifierOptions())
+            return result.objects(at: IndexSet(0..<result.count))
         }
     }
 

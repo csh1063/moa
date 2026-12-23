@@ -9,7 +9,7 @@ import UIKit
 import Combine
 import SnapKit
 
-/// 설정 > 정리 옵션 > 자주가는 동네 — 여행 판정에서 빼는 동네 목록. 행을 탭해 고르면 하단에 수정/삭제 버튼이 나온다
+/// 설정 > 정리 옵션 > 일상 속 동네 — 여행 판정에서 빼는 동네 목록. 행을 탭해 고르면 하단에 수정/삭제 버튼이 나온다
 final class FrequentPlaceListViewController: UIViewController {
 
     var onTapAdd: (() -> Void)?
@@ -108,7 +108,7 @@ final class FrequentPlaceListViewController: UIViewController {
 
     private func setupUI() {
         view.backgroundColor = Theme.background
-        naviView.setTitle(String(localized: "자주가는 동네", bundle: .module))
+        naviView.setTitle(String(localized: "일상 속 동네", bundle: .module))
         naviView.addButtons([LeftButton(type: .back), RightButton(type: .add)])
 
         view.addSubview(descriptionLabel)

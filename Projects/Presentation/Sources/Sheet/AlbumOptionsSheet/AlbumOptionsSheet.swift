@@ -73,11 +73,12 @@ final class SelectionSheet: UIViewController {
 
     // MARK: - Init
 
-    init(title: String, subtitle: String? = nil, options: [OptionRowConfig]) {
+    init(title: String, titleColor: UIColor = Theme.textPrimary, subtitle: String? = nil, options: [OptionRowConfig]) {
         self.sheetTitle = title
         self.sheetSubtitle = subtitle
         self.options = options
         super.init(nibName: nil, bundle: nil)
+        titleLabel.textColor = titleColor
     }
 
     required init?(coder: NSCoder) {

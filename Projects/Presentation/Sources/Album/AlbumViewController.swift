@@ -79,6 +79,9 @@ final class AlbumViewController: BaseViewController {
         view.addSubview(collectionView)
         view.addSubview(naviView)
         view.addSubview(emptyView)
+        // 앨범을 읽기 전에는 아무것도 안 보이게 — 읽은 뒤 없으면 빈 화면, 있으면 앨범
+        emptyView.isHidden = true
+        naviView.isHidden = true
 
         self.configureDataSource()
 

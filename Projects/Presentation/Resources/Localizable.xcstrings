@@ -1,6 +1,23 @@
 {
   "sourceLanguage" : "ko",
   "strings" : {
+    "이름 없음" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No Name"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이름 없음"
+          }
+        }
+      }
+    },
     "\"%@\" 앨범을 %lld장 가져왔어요" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3988,19 +4005,19 @@
         }
       }
     },
-    "자주가는 동네" : {
+    "일상 속 동네" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Frequent Places"
+            "value" : "Home Areas"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "자주가는 동네"
+            "value" : "일상 속 동네"
           }
         }
       }

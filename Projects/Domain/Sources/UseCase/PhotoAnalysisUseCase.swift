@@ -64,8 +64,8 @@ public final class DefaultPhotoAnalysisUseCase: PhotoAnalysisUseCase {
     }
 
     public func estimate() async throws -> AnalysisEstimate {
-        let analyzedIds = Set(try dataRepository.fetchAnalyzed())
-        let photoCount = try await libraryRepository.fetchImageIds().filter { !analyzedIds.contains($0) }.count
+        let imageIds = try await libraryRepository.fetchImageIds()
+        let photoCount = imageIds.count - (try dataRepository.fetchAnalyzedCount(among: imageIds))
         let saved = try await userDefaultRepository.fetchAnalysisSecondsPerPhoto()
         return AnalysisEstimate(
             photoCount: photoCount,

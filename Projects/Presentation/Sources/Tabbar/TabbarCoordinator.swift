@@ -106,8 +106,7 @@ final class TabbarCoordinator: BaseCoordinator {
     private func presentLibraryImportPicker(useCase: LibraryAlbumImportUseCase) {
         let modalNav = UINavigationController()
         let importCoordinator = LibraryAlbumPickerCoordinator(useCase: useCase, navigationController: modalNav)
-        self.start(coordinator: importCoordinator)
-        tabbarViewController?.present(modalNav, animated: true)
+        presentChild(importCoordinator, in: modalNav, from: tabbarViewController)
     }
 
     private func makePhotoLibraryCoordinator(viewModel: TabbarViewModel) -> PhotoLibraryCoordinator {

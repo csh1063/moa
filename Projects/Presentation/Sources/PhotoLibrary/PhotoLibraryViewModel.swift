@@ -45,6 +45,12 @@ public final class PhotoLibraryViewModel: BaseViewModel {
     /// 마지막으로 읽은 사진첩 — 지운 사진을 빼고 다시 그릴 때 다시 읽지 않으려고 들고 있는다
     private var libraryPhotos: [PhotoInAlbum] = []
     private var isRefresh: Bool = false
+    /// 미분석 표시를 뒤에서 채우는 작업 — 새로 불러오면 이전 것은 멈춘다(오래된 결과가 새 목록을 덮지 않게)
+    private var markTask: Task<Void, Never>?
+    /// 첫 화면에 그리기 전에 미분석 표시를 확인할 장수 — 나머지는 뒤에서 markChunkSize씩 채운다
+    private static let firstMarkCount = 300
+    /// 뒤에서 미분석 표시를 한 번에 확인할 장수
+    private static let markChunkSize = 1000
 
     private let input = PassthroughSubject<Input, Never>()
 
@@ -184,13 +190,53 @@ public final class PhotoLibraryViewModel: BaseViewModel {
             if isRefresh {
                 self.isLoading = true
             }
+            markTask?.cancel()
             let photoList = try await self.useCase.fetchPhoto()
-            self.libraryPhotos = photoList.photos
+            var photos = photoList.photos
+            // 새로고침이면 확인 끝나기 전까지 이전 표시를 그대로 둔다 — 안 그러면 뒤쪽 미분석 표시가 잠깐 사라진다
+            let previousMarks = Dictionary(libraryPhotos.map { ($0.localIdentifier, $0.isUnanalysis) }, uniquingKeysWith: { first, _ in first })
+            for index in photos.indices {
+                photos[index].isUnanalysis = previousMarks[photos[index].localIdentifier] ?? false
+            }
+            let firstChunk = Array(photos.prefix(Self.firstMarkCount))
+            let firstUnanalyzed = try await useCase.unanalyzedIds(among: firstChunk)
+            for index in firstChunk.indices {
+                photos[index].isUnanalysis = firstUnanalyzed.contains(photos[index].localIdentifier)
+            }
+            self.libraryPhotos = photos
             self.totalCount = photoList.totalCount
-            publish(photoList.photos)
+            publish(photos)
+            markRemaining(Array(photos.dropFirst(Self.firstMarkCount)))
             self.hasNext = photoList.hasNext
         } catch {
 
+        }
+    }
+
+    /// 첫 묶음 뒤의 미분석 표시를 나눠 확인해서 끝나면 한 번에 반영 — 묶음마다 다시 그리면 1만 칸을 여러 번 다시 그린다
+    private func markRemaining(_ rest: [PhotoInAlbum]) {
+        guard !rest.isEmpty else { return }
+        markTask = Task { [weak self] in
+            var unanalyzed = Set<String>()
+            var start = 0
+            while start < rest.count {
+                let chunk = Array(rest[start..<min(start + Self.markChunkSize, rest.count)])
+                guard let ids = try? await self?.useCase.unanalyzedIds(among: chunk), !Task.isCancelled else { return }
+                unanalyzed.formUnion(ids)
+                start += Self.markChunkSize
+            }
+            guard let self, !Task.isCancelled else { return }
+            // 그사이 지운 사진이 있을 수 있어서 목록을 바꾸지 않고 표시만 고친다 — 확인한 사진은 분석/미분석 둘 다 새 값으로
+            let checkedIds = Set(rest.map(\.localIdentifier))
+            var changed = false
+            for index in libraryPhotos.indices where checkedIds.contains(libraryPhotos[index].localIdentifier) {
+                let isUnanalysis = unanalyzed.contains(libraryPhotos[index].localIdentifier)
+                if libraryPhotos[index].isUnanalysis != isUnanalysis {
+                    libraryPhotos[index].isUnanalysis = isUnanalysis
+                    changed = true
+                }
+            }
+            if changed { publish(libraryPhotos) }
         }
     }
 

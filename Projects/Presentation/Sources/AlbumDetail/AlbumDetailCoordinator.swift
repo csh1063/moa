@@ -187,7 +187,10 @@ public final class AlbumDetailCoordinator: BaseCoordinator {
 //            )
 //        }
 
-        let sheet = SelectionSheet(title: album.displayName, options: options)
+        let name = AlbumDetailViewModel.computedAlbumName(for: album)
+        let sheet = name.isEmpty
+            ? SelectionSheet(title: AlbumDetailViewModel.unnamedTitle, titleColor: Theme.textTertiary, options: options)
+            : SelectionSheet(title: name, options: options)
 
         if let presentation = sheet.sheetPresentationController {
             presentation.detents = [.custom { _ in sheet.preferredDetentHeight }]
