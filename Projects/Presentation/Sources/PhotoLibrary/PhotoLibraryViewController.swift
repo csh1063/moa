@@ -303,7 +303,12 @@ extension PhotoLibraryViewController {
             snapshot.appendItems(photos[section] ?? [], toSection: section)
         }
 
-        dataSource.apply(snapshot, animatingDifferences: true)
+        // 사진 수가 바뀔 때(지우기·새 사진)만 애니메이션 — 처음 채울 때(자리표시 → 실제 사진)와 미분석 표시만 바뀔 때는
+        // 1만 칸을 하나하나 비교하며 움직이게 되어 바로 그린다
+        let previous = dataSource.snapshot()
+        let sharesMonths = !Set(previous.sectionIdentifiers.map(\.title)).isDisjoint(with: sections.map(\.title))
+        let animate = sharesMonths && previous.numberOfItems != snapshot.numberOfItems
+        dataSource.apply(snapshot, animatingDifferences: animate)
     }
 }
 

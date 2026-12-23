@@ -23,6 +23,8 @@ public final class PhotoLibraryViewModel: BaseViewModel {
         case refresh
         case permission
         case selectItem(id: String)
+        /// 뷰어 휴지통 — 사진 앱에서 지우고, 지워지면 onDeleted(뷰어에서 빼기) + 그리드에서도 뺀다
+        case deleteFromViewer(id: String, onDeleted: () -> Void)
     }
 
     public struct Output {
@@ -40,7 +42,15 @@ public final class PhotoLibraryViewModel: BaseViewModel {
     @Published private var errorMessage: String?
 
     private var photoDetails: [PhotoDetail] = []
+    /// 마지막으로 읽은 사진첩 — 지운 사진을 빼고 다시 그릴 때 다시 읽지 않으려고 들고 있는다
+    private var libraryPhotos: [PhotoInAlbum] = []
     private var isRefresh: Bool = false
+    /// 미분석 표시를 뒤에서 채우는 작업 — 새로 불러오면 이전 것은 멈춘다(오래된 결과가 새 목록을 덮지 않게)
+    private var markTask: Task<Void, Never>?
+    /// 첫 화면에 그리기 전에 미분석 표시를 확인할 장수 — 나머지는 뒤에서 markChunkSize씩 채운다
+    private static let firstMarkCount = 300
+    /// 뒤에서 미분석 표시를 한 번에 확인할 장수
+    private static let markChunkSize = 1000
 
     private let input = PassthroughSubject<Input, Never>()
 
@@ -132,7 +142,40 @@ public final class PhotoLibraryViewModel: BaseViewModel {
             if let index = self.photoDetails.firstIndex(where: {$0.id == id}) {
                 self.onAction?(.selectPhoto(self.photoDetails, index: index))
             }
+        case .deleteFromViewer(let id, let onDeleted):
+            showDeleteAlert(id: id, onDeleted: onDeleted)
         }
+    }
+
+    /// 분석한 사진이면 모아 앨범에서도 빠진다는 걸 같이 알린다
+    private func showDeleteAlert(id: String, onDeleted: @escaping () -> Void) {
+        let isAnalyzed = libraryPhotos.first { $0.localIdentifier == id }.map { !$0.isUnanalysis && !$0.isVideo } ?? false
+        let message = isAnalyzed
+            ? String(localized: "애플 사진 앱에서 삭제할까요?\n모아 앨범에서도 모두 빠져요", bundle: .module)
+            : String(localized: "애플 사진 앱에서 삭제할까요?", bundle: .module)
+        showAlert(
+            title: String(localized: "사진 삭제", bundle: .module),
+            message: message,
+            buttons: [
+                AlertButtonConfig(title: String(localized: "취소", bundle: .module), style: .cancel, action: nil),
+                AlertButtonConfig(title: String(localized: "애플 사진 앱에서 삭제", bundle: .module), style: .destructive) { [weak self] in
+                    Task { await self?.delete(id: id, onDeleted: onDeleted) }
+                }
+            ]
+        )
+    }
+
+    private func delete(id: String, onDeleted: () -> Void) async {
+        do {
+            try await useCase.deletePhotos(ids: [id])
+        } catch {
+            // 사진 앱 확인창에서 취소한 경우도 여기로 온다 — 아무것도 안 바뀐다
+            return
+        }
+        onDeleted()
+        libraryPhotos.removeAll { $0.localIdentifier == id }
+        totalCount = max(0, totalCount - 1)
+        publish(libraryPhotos)
     }
 
     private func loadPhoto() async {
@@ -147,36 +190,79 @@ public final class PhotoLibraryViewModel: BaseViewModel {
             if isRefresh {
                 self.isLoading = true
             }
+            markTask?.cancel()
             let photoList = try await self.useCase.fetchPhoto()
-
-            self.photoDetails = photoList.photos.map {
-                PhotoDetail(id: $0.localIdentifier, createdDate: $0.createdDate, photo: $0.photo, isVideo: $0.isVideo)
+            var photos = photoList.photos
+            // 새로고침이면 확인 끝나기 전까지 이전 표시를 그대로 둔다 — 안 그러면 뒤쪽 미분석 표시가 잠깐 사라진다
+            let previousMarks = Dictionary(libraryPhotos.map { ($0.localIdentifier, $0.isUnanalysis) }, uniquingKeysWith: { first, _ in first })
+            for index in photos.indices {
+                photos[index].isUnanalysis = previousMarks[photos[index].localIdentifier] ?? false
             }
-//            self.photoMap = Dictionary(uniqueKeysWithValues: photoList.photos.compactMap{$0.photo}.map { ($0.localIdentifier, $0) })
-            let formatter = DateFormatter()
-            formatter.dateFormat = String(localized: "yyyy년 MM월", bundle: .module)
-            formatter.locale = Locale(identifier: "ko_KR")
-            let grouped = Dictionary(grouping: photoList.photos) { photo in
-                photo.createdDate.map { formatter.string(from: $0) } ?? String(localized: "날짜 없음", bundle: .module)
+            let firstChunk = Array(photos.prefix(Self.firstMarkCount))
+            let firstUnanalyzed = try await useCase.unanalyzedIds(among: firstChunk)
+            for index in firstChunk.indices {
+                photos[index].isUnanalysis = firstUnanalyzed.contains(photos[index].localIdentifier)
             }
+            self.libraryPhotos = photos
             self.totalCount = photoList.totalCount
-            self.photos = Dictionary(uniqueKeysWithValues: grouped.map { key, values in
-                (
-                    PhotoHeader(title: key, count: values.count),
-                    values.map {
-                        PhotoCellItemViewModel(
-                            localIdentifier: $0.localIdentifier,
-                            isUnanalysis: $0.isUnanalysis,
-                            isVideo: $0.isVideo
-                        )
-                    }
-                )
-            })
-
+            publish(photos)
+            markRemaining(Array(photos.dropFirst(Self.firstMarkCount)))
             self.hasNext = photoList.hasNext
         } catch {
 
         }
+    }
+
+    /// 첫 묶음 뒤의 미분석 표시를 나눠 확인해서 끝나면 한 번에 반영 — 묶음마다 다시 그리면 1만 칸을 여러 번 다시 그린다
+    private func markRemaining(_ rest: [PhotoInAlbum]) {
+        guard !rest.isEmpty else { return }
+        markTask = Task { [weak self] in
+            var unanalyzed = Set<String>()
+            var start = 0
+            while start < rest.count {
+                let chunk = Array(rest[start..<min(start + Self.markChunkSize, rest.count)])
+                guard let ids = try? await self?.useCase.unanalyzedIds(among: chunk), !Task.isCancelled else { return }
+                unanalyzed.formUnion(ids)
+                start += Self.markChunkSize
+            }
+            guard let self, !Task.isCancelled else { return }
+            // 그사이 지운 사진이 있을 수 있어서 목록을 바꾸지 않고 표시만 고친다 — 확인한 사진은 분석/미분석 둘 다 새 값으로
+            let checkedIds = Set(rest.map(\.localIdentifier))
+            var changed = false
+            for index in libraryPhotos.indices where checkedIds.contains(libraryPhotos[index].localIdentifier) {
+                let isUnanalysis = unanalyzed.contains(libraryPhotos[index].localIdentifier)
+                if libraryPhotos[index].isUnanalysis != isUnanalysis {
+                    libraryPhotos[index].isUnanalysis = isUnanalysis
+                    changed = true
+                }
+            }
+            if changed { publish(libraryPhotos) }
+        }
+    }
+
+    /// 월별로 묶어 그리드에 반영 — 처음 읽을 때와 사진을 지운 뒤 같이 쓴다
+    private func publish(_ libraryPhotos: [PhotoInAlbum]) {
+        self.photoDetails = libraryPhotos.map {
+            PhotoDetail(id: $0.localIdentifier, createdDate: $0.createdDate, photo: $0.photo, mediaKind: $0.mediaKind)
+        }
+        let formatter = DateFormatter()
+        formatter.dateFormat = String(localized: "yyyy년 MM월", bundle: .module)
+        formatter.locale = Locale(identifier: "ko_KR")
+        let grouped = Dictionary(grouping: libraryPhotos) { photo in
+            photo.createdDate.map { formatter.string(from: $0) } ?? String(localized: "날짜 없음", bundle: .module)
+        }
+        self.photos = Dictionary(uniqueKeysWithValues: grouped.map { key, values in
+            (
+                PhotoHeader(title: key, count: values.count),
+                values.map {
+                    PhotoCellItemViewModel(
+                        localIdentifier: $0.localIdentifier,
+                        isUnanalysis: $0.isUnanalysis,
+                        mediaKind: $0.mediaKind
+                    )
+                }
+            )
+        })
     }
 }
 

@@ -11,6 +11,7 @@ let project = Project.framework(module: Module.data,
                                         "Resources/Models/**"
                                     ]),
                                     .folderReference(path: "Resources/Models/AdaFace_IR50.mlpackage"),
-                                    .folderReference(path: "Resources/Models/AnimalReID_DINOv2.mlpackage")
+                                    .folderReference(path: "Resources/Models/AnimalReID_DINOv2.mlpackage"),
+                                    .folderReference(path: "Resources/Models/FastViTT8F16.mlpackage")
                                 ]
 )

@@ -16,6 +16,8 @@ enum AlbumDetailViewModelAction {
     case optionsFiltered(photos: [Photo])
     case pop
     case selectPhoto(_ photoDetails: [PhotoDetail], index: Int, inSelectionMode: Bool)
+    /// 그리드와 맞출 필요 없는 뷰어 — 분류순 줄 사진을 넘겨 볼 때(뒤의 날짜순 그리드 스크롤·선택과 무관)
+    case viewPhotos(_ photoDetails: [PhotoDetail], index: Int)
     case pickMergeTarget(candidates: [AlbumMergeCandidate], isTravel: Bool, currentAlbum: Album)
     case pickSplitClusters(clusters: [FaceClusterSummary])
     case pickTravelerManagement(travelers: [Album], others: [Album])
@@ -64,6 +66,8 @@ public final class AlbumDetailViewModel: BaseViewModel {
         case dismiss
         case selectItem(id: String, inSelectionMode: Bool)
         case deleteSelected(ids: [String])
+        /// 뷰어 휴지통 — 그리드 삭제와 같은 알림·동작, 실제로 지워지면 onDeleted(뷰어에서 빼기)
+        case deleteFromViewer(id: String, onDeleted: () -> Void)
         case excludeSelected(ids: [String])
         /// 대표 사진 고르기 모드에서 사진을 탭했을 때 — 바로 적용하지 않고 미리보기부터 요청
         case selectCoverCandidate(id: String)
@@ -73,6 +77,8 @@ public final class AlbumDetailViewModel: BaseViewModel {
         case switchTab(DisplayTab)
         /// 분류순 한 줄의 "더보기"
         case tapMore(sectionId: UUID)
+        /// 분류순 한 줄의 썸네일 — 그 줄 사진 전체를 뷰어로 넘겨 본다
+        case tapCategoryPhoto(sectionId: UUID, index: Int)
         /// 분류순에서 "선택"을 눌렀을 때 — 팝업 없이 날짜순으로 돌려놓기만 한다(선택 모드 진입 자체는 VC가 바로 이어서 처리)
         case enterSelectModeFromCategoryTab
         /// 더보기 옵션시트의 "전체 공유"
@@ -90,7 +96,15 @@ public final class AlbumDetailViewModel: BaseViewModel {
     struct AlbumDetailCategorySection: Identifiable {
         let id: UUID
         let title: String
+        let titleIcon: TitleIcon
         let photos: [Photo]
+    }
+
+    /// 줄 제목 옆 동그라미 — 동행자는 대표 사진 속 얼굴(동물), 카테고리는 컬렉션 아이콘
+    enum TitleIcon {
+        case face(photoId: String, boundingBox: CGRect?)
+        case animal(photoId: String, boundingBox: CGRect?)
+        case category(name: String)
     }
 
     public struct Output {
@@ -136,13 +150,14 @@ public final class AlbumDetailViewModel: BaseViewModel {
 
     private let input = PassthroughSubject<Input, Never>()
     private(set) var photoDetails: [PhotoDetail] = []
+    /// 사진 앱에서 읽은 종류(영상·라이브·연사) — DB엔 영상 여부만 있어서 페이지마다 채운다
+    private var mediaKinds: [String: PhotoMediaKind] = [:]
 
     private let imageUseCase: PhotoImageUseCase
     private let detailUseCase: AlbumDetailUseCase
     private var cancellables = Set<AnyCancellable>()
 
     /// 얼굴 앨범 디버깅용: 사진 id별 이 앨범에 묶이게 한 얼굴의 boundingBox
-    private var faceBoundingBoxes: [String: CGRect] = [:]
     var isFaceAlbum: Bool { album?.from == "face" }
     var isAnimalAlbum: Bool { album?.from == "animal" }
     var isTravelAlbum: Bool { album?.from == "travel" }
@@ -183,9 +198,12 @@ public final class AlbumDetailViewModel: BaseViewModel {
         bind()
     }
 
-    private static func computedAlbumName(for album: Album) -> String {
-        ((album.from == "face" || album.from == "animal") && !album.isRenamed) ? " " : album.displayName
+    /// 이름 안 정한 인물·반려동물 앨범은 내부 번호가 보이지 않게 빈 문자열 — 상세 화면 제목과 앨범 메뉴 제목은 unnamedTitle을 연하게 보여 준다
+    static func computedAlbumName(for album: Album) -> String {
+        ((album.from == "face" || album.from == "animal") && !album.isRenamed) ? "" : album.displayName
     }
+
+    static var unnamedTitle: String { String(localized: "이름 없음", bundle: .module) }
 
     public func transform() -> Output {
         Output(
@@ -223,44 +241,6 @@ public final class AlbumDetailViewModel: BaseViewModel {
         }
     }
 
-    /// 얼굴 앨범 디버깅용: 전체 사진이 아니라 이 앨범에 묶이게 한 얼굴 부분만 크롭해서 반환
-    func loadFaceImage(id: String, size: CGSize) async -> UIImage? {
-        guard let boundingBox = faceBoundingBoxes[id] else {
-            return await loadImage(id: id, size: size)
-        }
-        do {
-            guard let cgImage: CGImage = try await imageUseCase.loadImage(id: id, type: .specialSize(size)).cgImage,
-                  let cropped = crop(cgImage, to: boundingBox) else { return nil }
-            return UIImage(cgImage: cropped)
-        } catch {
-            return nil
-        }
-    }
-
-    /// boundingBox는 Vision 정규화 좌표(원점 좌하단, 0~1) 기준
-    private func crop(_ image: CGImage, to boundingBox: CGRect) -> CGImage? {
-        let width = CGFloat(image.width)
-        let height = CGFloat(image.height)
-
-        let scale: CGFloat = 1.1
-        let expandedWidth = boundingBox.width * scale
-        let expandedHeight = boundingBox.height * scale
-        let expandedX = boundingBox.minX - (expandedWidth - boundingBox.width) / 2
-        let expandedY = boundingBox.minY - (expandedHeight - boundingBox.height) / 2
-
-        let clampedX = max(0, expandedX)
-        let clampedY = max(0, expandedY)
-        let clampedWidth = min(expandedWidth, 1.0 - clampedX)
-        let clampedHeight = min(expandedHeight, 1.0 - clampedY)
-
-        let rect = CGRect(
-            x: clampedX * width,
-            y: (1.0 - clampedY - clampedHeight) * height,
-            width: clampedWidth * width,
-            height: clampedHeight * height
-        )
-        return image.cropping(to: rect)
-    }
 
     private func bind() {
         input.sink { [weak self] input in
@@ -294,10 +274,16 @@ public final class AlbumDetailViewModel: BaseViewModel {
         case .tapMore(let sectionId):
             guard let album, let section = categorySections?.first(where: { $0.id == sectionId }) else { return }
             onAction?(.showFiltered(
-                title: "\(section.title) · \(albumName)",
+                title: albumName.isEmpty ? section.title : "\(section.title) · \(albumName)",
                 photos: section.photos,
                 sourceAlbumId: album.id
             ))
+
+        case .tapCategoryPhoto(let sectionId, let index):
+            guard let section = categorySections?.first(where: { $0.id == sectionId }),
+                  section.photos.indices.contains(index) else { return }
+            // 종류(영상·라이브·연사)를 모르는 사진은 뷰어가 열린 뒤 스스로 한 번에 조회한다
+            onAction?(.viewPhotos(section.photos.map(makeDetail), index: index))
 
         case .enterSelectModeFromCategoryTab:
             displayTab = .date
@@ -315,24 +301,10 @@ public final class AlbumDetailViewModel: BaseViewModel {
             }
 
         case .deleteSelected(let ids):
-            // 동행자 영향 계산은 실제로 삭제를 누른 뒤(confirmDelete)에 한다
-            showAlert(
-                title: String(localized: "사진 삭제", bundle: .module),
-                message: String(localized: "선택한 사진을 삭제할까요?", bundle: .module),
-                buttons: [
-                    AlertButtonConfig(title: String(localized: "이 앨범에서만 삭제", bundle: .module), style: .default) { [weak self] in
-                        Task {
-                            await self?.confirmDelete(ids: ids)
-                        }
-                    },
-                    AlertButtonConfig(title: String(localized: "애플 사진 앱에서도 삭제", bundle: .module), style: .default) { [weak self] in
-                        Task {
-                            await self?.confirmDelete(ids: ids, deleteInLibrary: true)
-                        }
-                    },
-                    AlertButtonConfig(title: String(localized: "취소", bundle: .module), style: .cancel, action: nil)
-                ]
-            )
+            showDeleteAlert(ids: ids, onDeleted: nil)
+
+        case .deleteFromViewer(let id, let onDeleted):
+            showDeleteAlert(ids: [id], onDeleted: onDeleted)
 
         case .selectCoverCandidate(let id):
             guard let album else { return }
@@ -367,17 +339,17 @@ public final class AlbumDetailViewModel: BaseViewModel {
         defer { isLoadingPage = false }
         guard let page = try? await detailUseCase.fetchPhotos(by: album.id, offset: photos.count, limit: Self.pageSize) else { return }
         hasMorePhotos = page.count == Self.pageSize
+        await loadMediaKinds(for: page)
         photos += page
-        photoDetails += page.map { PhotoDetail(id: $0.localIdentifier, createdDate: $0.createdAt, photo: $0) }
+        photoDetails += page.map(makeDetail)
     }
 
     private func loadPhotos() async {
         // 필터드 소스(분류순 더보기) — 실제 앨범이 아니라 미리 계산된 교집합을 그대로 퍼블리시만 한다
         if let presetPhotos {
+            await loadMediaKinds(for: presetPhotos)
             self.photos = presetPhotos
-            self.photoDetails = presetPhotos.map {
-                PhotoDetail(id: $0.localIdentifier, createdDate: $0.createdAt, photo: $0)
-            }
+            self.photoDetails = presetPhotos.map(makeDetail)
             return
         }
         guard let album else { return }
@@ -391,21 +363,14 @@ public final class AlbumDetailViewModel: BaseViewModel {
                 albumName = Self.computedAlbumName(for: refreshed)
                 currentCoverId = refreshed.coverPhotoIdentifier
             }
-            let loadStartedAt = Date()
             // 다시 읽을 때는 지금까지 본 만큼 읽어서 스크롤 위치가 튀지 않게 한다
             let loadCount = max(Self.pageSize, self.photos.count)
             let photos = try await detailUseCase.fetchPhotos(by: currentAlbum.id, offset: 0, limit: loadCount)
             hasMorePhotos = photos.count == loadCount
-            debugLog("⏱️ [앨범 상세] 사진 \(photos.count)장 읽기 — \(String(format: "%.2f", Date().timeIntervalSince(loadStartedAt)))초")
-            // 셀이 바로 얼굴 크롭을 요청하므로 사진 목록보다 먼저 채운다
-            if isFaceAlbum {
-                faceBoundingBoxes = try await detailUseCase.fetchFaceBoundingBoxes(clusterId: currentAlbum.name)
-            }
             // 날짜순 그리드를 먼저 보여주고 분류순은 그 뒤에 계산한다
+            await loadMediaKinds(for: photos)
             self.photos = photos
-            self.photoDetails = photos.map {
-                PhotoDetail(id: $0.localIdentifier, createdDate: $0.createdAt, photo: $0)
-            }
+            self.photoDetails = photos.map(makeDetail)
             isLoading = false
 
             if isTravelAlbum {
@@ -413,12 +378,8 @@ public final class AlbumDetailViewModel: BaseViewModel {
                 let linkedAnimalAlbums = try await detailUseCase.fetchLinkedAnimalAlbums(albumId: currentAlbum.id)
                 let companions = Self.sortedCompanions(linkedFaceAlbums + linkedAnimalAlbums)
                 travelerInfo = formatTravelerInfo(companions)
-                let categoryStartedAt = Date()
-                // 분류순은 여행 사진 전체가 필요해서 따로 한 번에 읽는다
-                let (tripPhotos, memberships) = try await detailUseCase.fetchPhotosWithMemberships(albumId: currentAlbum.id)
-                let sections = await loadCategorySections(tripPhotos: tripPhotos, companions: companions, memberships: memberships)
+                let sections = try await loadCategorySections(albumId: currentAlbum.id, companions: companions)
                 categorySections = sections
-                debugLog("⏱️ [앨범 상세] 분류순 계산 — \(String(format: "%.2f", Date().timeIntervalSince(categoryStartedAt)))초")
 
                 // 다른 화면에서 지워져 이 여행에 사진이 0장이 된 동행자가 있으면 열 때마다 알린다
                 let sectionIds = Set(sections.map(\.id))
@@ -433,31 +394,39 @@ public final class AlbumDetailViewModel: BaseViewModel {
     }
 
     /// 분류순 보기용 — 동행자별 줄 + 자연/음식/공간 줄을 이 여행 사진과의 교집합으로 계산(0장인 줄은 뺌)
-    private func loadCategorySections(tripPhotos: [Photo], companions: [Album], memberships: [String: Set<UUID>]) async -> [AlbumDetailCategorySection] {
-        // 여행 사진마다 속한 앨범 id로 교집합을 구한다 — 인물/카테고리 앨범 전체를 읽지 않는다
-        func photosInTrip(of albumId: UUID) -> [Photo] {
-            tripPhotos.filter { memberships[$0.localIdentifier]?.contains(albumId) == true }
+    private func loadCategorySections(albumId: UUID, companions: [Album]) async throws -> [AlbumDetailCategorySection] {
+        let detailUseCase = detailUseCase
+        // 얼굴 위치 조회는 교집합 조회와 무관해서 같이 돌린다 — 실패해도 동그라미가 얼굴 대신 대표 사진 전체로 보일 뿐
+        async let coverBoxes = (try? detailUseCase.fetchCoverBoundingBoxes(albumIds: companions.map(\.id))) ?? [:]
+
+        // 카테고리 앨범 이름은 로케일과 무관하게 규칙 파일의 한글 키 그대로다
+        let categoryAlbums = (try? await detailUseCase.fetchAll(from: "category")) ?? []
+        let categories = ["자연", "음식", "공간"].compactMap { name in categoryAlbums.first { $0.displayName == name } }
+
+        // 줄마다 교집합은 서로 독립이라 한꺼번에 조회한다 — 교집합은 DB에서 바로 구한다(여행 사진 전체를 읽지 않는다)
+        let targetIds = companions.map(\.id) + categories.map(\.id)
+        let photosByAlbum = try await withThrowingTaskGroup(of: (UUID, [Photo]).self) { group in
+            for targetId in targetIds {
+                group.addTask { (targetId, try await detailUseCase.fetchPhotos(in: albumId, alsoIn: targetId)) }
+            }
+            return try await group.reduce(into: [UUID: [Photo]]()) { $0[$1.0] = $1.1 }
         }
+        let boxes = await coverBoxes
 
         var sections: [AlbumDetailCategorySection] = []
         let names = companionNames(companions)
         for companion in companions {
-            let matched = photosInTrip(of: companion.id)
-            guard !matched.isEmpty else { continue }
-            sections.append(AlbumDetailCategorySection(id: companion.id, title: names[companion.id] ?? companion.displayName, photos: matched))
+            guard let matched = photosByAlbum[companion.id], !matched.isEmpty else { continue }
+            let coverId = companion.coverPhotoIdentifier ?? matched[0].localIdentifier
+            let icon: TitleIcon = companion.from == "animal"
+                ? .animal(photoId: coverId, boundingBox: boxes[companion.id])
+                : .face(photoId: coverId, boundingBox: boxes[companion.id])
+            sections.append(AlbumDetailCategorySection(id: companion.id, title: names[companion.id] ?? companion.displayName, titleIcon: icon, photos: matched))
         }
-
-        // 카테고리 앨범 이름은 로케일과 무관하게 규칙 파일의 한글 키 그대로다
-        let categoryNames = ["자연", "음식", "공간"]
-        if let categoryAlbums = try? await detailUseCase.fetchAll(from: "category") {
-            for name in categoryNames {
-                guard let categoryAlbum = categoryAlbums.first(where: { $0.displayName == name }) else { continue }
-                let matched = photosInTrip(of: categoryAlbum.id)
-                guard !matched.isEmpty else { continue }
-                sections.append(AlbumDetailCategorySection(id: categoryAlbum.id, title: name, photos: matched))
-            }
+        for category in categories {
+            guard let matched = photosByAlbum[category.id], !matched.isEmpty else { continue }
+            sections.append(AlbumDetailCategorySection(id: category.id, title: category.displayName, titleIcon: .category(name: category.name), photos: matched))
         }
-
         return sections
     }
 
@@ -489,10 +458,31 @@ public final class AlbumDetailViewModel: BaseViewModel {
         return names
     }
 
+    /// 그리드 선택 삭제·뷰어 휴지통 공통 — 동행자 영향 계산은 실제로 삭제를 누른 뒤(confirmDelete)에 한다
+    private func showDeleteAlert(ids: [String], onDeleted: (() -> Void)?) {
+        showAlert(
+            title: String(localized: "사진 삭제", bundle: .module),
+            message: String(localized: "선택한 사진을 삭제할까요?", bundle: .module),
+            buttons: [
+                AlertButtonConfig(title: String(localized: "이 앨범에서만 삭제", bundle: .module), style: .default) { [weak self] in
+                    Task {
+                        await self?.confirmDelete(ids: ids, onDeleted: onDeleted)
+                    }
+                },
+                AlertButtonConfig(title: String(localized: "애플 사진 앱에서도 삭제", bundle: .module), style: .default) { [weak self] in
+                    Task {
+                        await self?.confirmDelete(ids: ids, deleteInLibrary: true, onDeleted: onDeleted)
+                    }
+                },
+                AlertButtonConfig(title: String(localized: "취소", bundle: .module), style: .cancel, action: nil)
+            ]
+        )
+    }
+
     /// 삭제 확인 후 호출 — 동행자 영향이 있으면 한 번 더 확인받고, 없으면 바로 지운다
-    private func confirmDelete(ids: [String], deleteInLibrary: Bool = false) async {
+    private func confirmDelete(ids: [String], deleteInLibrary: Bool = false, onDeleted: (() -> Void)? = nil) async {
         guard let warning = await emptiedCompanionWarning(idsToDelete: ids) else {
-            await deleteSelected(ids: ids, deleteInLibrary: deleteInLibrary)
+            await deleteSelected(ids: ids, deleteInLibrary: deleteInLibrary, onDeleted: onDeleted)
             return
         }
         showAlert(
@@ -501,7 +491,7 @@ public final class AlbumDetailViewModel: BaseViewModel {
             buttons: [
                 AlertButtonConfig(title: String(localized: "취소", bundle: .module), style: .cancel, action: nil),
                 AlertButtonConfig(title: String(localized: "삭제", bundle: .module), style: .destructive) { [weak self] in
-                    Task { await self?.deleteSelected(ids: ids, deleteInLibrary: deleteInLibrary) }
+                    Task { await self?.deleteSelected(ids: ids, deleteInLibrary: deleteInLibrary, onDeleted: onDeleted) }
                 }
             ]
         )
@@ -585,11 +575,13 @@ public final class AlbumDetailViewModel: BaseViewModel {
         return TravelerInfo(name: name, count: names.count)
     }
 
-    private func deleteSelected(ids: [String], deleteInLibrary: Bool = false) async {
+    private func deleteSelected(ids: [String], deleteInLibrary: Bool = false, onDeleted: (() -> Void)? = nil) async {
         guard let albumId = effectiveAlbumId else { return }
         do {
             isLoading = true
             try await detailUseCase.deletePhotos(ids, albumId: albumId, deleteInLibrary: deleteInLibrary)
+            // 사진 앱 확인창에서 취소하면 위에서 에러로 빠져서 여기 안 온다
+            onDeleted?()
             // 여행 앨범에서 사진을 지웠을 때, 연결된 얼굴/동물 앨범의 사진이 하나도 안 남았으면 그 연결도 같이 해제한다
             if isTravelAlbum {
                 try await detailUseCase.pruneLinkedFaceAlbums(albumId: albumId)
@@ -610,7 +602,23 @@ public final class AlbumDetailViewModel: BaseViewModel {
         }
         let idSet = Set(ids)
         photos.removeAll { idSet.contains($0.localIdentifier) }
-        photoDetails = photos.map { PhotoDetail(id: $0.localIdentifier, createdDate: $0.createdAt, photo: $0) }
+        photoDetails = photos.map(makeDetail)
+    }
+
+    /// 그리드 셀 아이콘용 — 사진 앱에서 못 읽었으면 DB의 영상 여부로
+    func mediaKind(of photo: Photo) -> PhotoMediaKind {
+        mediaKinds[photo.localIdentifier] ?? (photo.isVideo ? .video : .photo)
+    }
+
+    /// photos를 퍼블리시하기 전에 불러야 셀이 처음부터 맞는 아이콘으로 그려진다(셀 비교가 id만 봐서 나중에 안 바뀜)
+    private func loadMediaKinds(for photos: [Photo]) async {
+        let unknownIds = photos.map(\.localIdentifier).filter { mediaKinds[$0] == nil }
+        guard !unknownIds.isEmpty, let kinds = try? await detailUseCase.fetchMediaKinds(ids: unknownIds) else { return }
+        mediaKinds.merge(kinds) { _, new in new }
+    }
+
+    private func makeDetail(_ photo: Photo) -> PhotoDetail {
+        PhotoDetail(id: photo.localIdentifier, createdDate: photo.createdAt, photo: photo, mediaKind: mediaKinds[photo.localIdentifier])
     }
 
     private func changeName(name: String) async {
@@ -716,17 +724,6 @@ public final class AlbumDetailViewModel: BaseViewModel {
 extension AlbumDetailViewModel: ImageLoadable {}
 
 /// 얼굴 앨범 디버깅용: 전체 사진 대신 얼굴 크롭 이미지를 반환하는 로더
-struct FaceAlbumImageLoader: ImageLoadable {
-    private let viewModel: AlbumDetailViewModel
-
-    init(viewModel: AlbumDetailViewModel) {
-        self.viewModel = viewModel
-    }
-
-    func loadImage(id: String, size: CGSize) async -> UIImage? {
-        await viewModel.loadFaceImage(id: id, size: size)
-    }
-}
 
 extension AlbumDetailViewModel: AlbumDetailViewModelDelegate {
     func save(name: String) {

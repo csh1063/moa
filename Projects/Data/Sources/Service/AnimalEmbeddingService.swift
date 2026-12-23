@@ -8,7 +8,8 @@
 //  FaceEmbeddingService와 같은 역할을 동물(개/고양이)에 대해 한다. 다른 점은:
 //  - 탐지: VNRecognizeAnimalsRequest (바운딩 박스 + 종 라벨만 줌, 랜드마크 없음)
 //  - 정렬: 랜드마크가 없어서 눈 좌표 기반 정렬(alignToCanonical)이 불가능 — 크롭 + 리사이즈만 한다
-//  - 화질 신호: VNDetectFaceCaptureQualityRequest 같은 전용 API가 없어서 탐지 confidence로 대신한다
+//  - 종·거르기: iOS 인식은 개/고양이 두 가지만 알아서 소를 개로, 흰 개를 고양이로 보기도 한다 — 상자를 FastViT로 다시 보고 정한다
+//  - 대표 사진 점수: 화질 API가 없어서 FastViT 개·고양이 점수 × √상자넓이로 대신한다
 //  - 모델: AnimalReID_DINOv2 (384차원, 입력 224x224) — AdaFace_IR50과 마찬가지로 원시 임베딩을 반환하고
 //    L2 정규화는 여기서 Accelerate로 처리한다 (모델 출력 자체는 정규화 전 상태)
 
@@ -40,6 +41,8 @@ public actor AnimalEmbeddingService {
         return try? MLModel(contentsOf: url, configuration: configuration)
     }()
 
+    private lazy var speciesClassifier = AnimalSpeciesClassifier()
+
     public init() { }
 
     // MARK: - Public
@@ -65,8 +68,6 @@ public actor AnimalEmbeddingService {
 
     private struct AnimalDetection {
         let boundingBox: CGRect
-        let species: AnimalSpecies
-        let confidence: Float
     }
 
     private func detectAnimals(in image: CGImage) -> [AnimalDetection]? {
@@ -75,18 +76,14 @@ public actor AnimalEmbeddingService {
         do {
             try handler.perform([request])
             return request.results?.compactMap { observation -> AnimalDetection? in
-                guard let topLabel = observation.labels.first else { return nil }
-                let species: AnimalSpecies
-                switch topLabel.identifier {
-                case VNAnimalIdentifier.dog.rawValue: species = .dog
-                case VNAnimalIdentifier.cat.rawValue: species = .cat
-                default: return nil
-                }
-                guard topLabel.confidence >= 0.6,
+                // 여기 종 판단은 위치 거르기에만 쓴다 — 종은 FastViT로 다시 정한다
+                guard let topLabel = observation.labels.first,
+                      topLabel.identifier == VNAnimalIdentifier.dog.rawValue || topLabel.identifier == VNAnimalIdentifier.cat.rawValue,
+                      topLabel.confidence >= 0.6,
                       observation.boundingBox.width >= 0.05 && observation.boundingBox.height >= 0.05,
                       observation.boundingBox.width * CGFloat(image.width) >= 100.0
                 else { return nil }
-                return AnimalDetection(boundingBox: observation.boundingBox, species: species, confidence: topLabel.confidence)
+                return AnimalDetection(boundingBox: observation.boundingBox)
             }
         } catch {
             debugLog("AnimalEmbeddingService detectAnimals 에러: \(error)")
@@ -97,38 +94,53 @@ public actor AnimalEmbeddingService {
     // MARK: - Private: Embedding
 
     private func extractEmbedding(from image: CGImage, observation: AnimalDetection, otherBoxes: [CGRect]) -> AnimalEmbedding? {
-        guard let cropped = cropAnimal(from: image, boundingBox: observation.boundingBox, otherBoxes: otherBoxes),
+        let box = observation.boundingBox
+        // 동물 점수가 낮거나 개·고양이 둘 다 약하면(인형·소 등) 저장하지 않는다
+        guard let classified = speciesClassifier.classify(image: image, boundingBox: box),
+              let species = classified.species.flatMap(AnimalSpecies.init(rawValue:)),
+              let cropped = cropAnimal(from: image, boundingBox: box, otherBoxes: otherBoxes),
               let resized = resize(image: cropped, to: inputSize),
               let embedding = runModel(on: resized) else {
             return nil
         }
+        // 대표 사진 점수 — 개·고양이로 또렷하게 보일수록, 크게 나올수록 높다(넓이는 √로 눌러 크기만으로 이기지 않게)
+        let coverScore = max(classified.dogScore, classified.catScore) * (box.width * box.height).squareRoot()
         return AnimalEmbedding(
             embedding: embedding,
-            boundingBox: observation.boundingBox,
-            species: observation.species,
-            detectionConfidence: observation.confidence
+            boundingBox: box,
+            species: species,
+            detectionConfidence: Float(coverScore)
         )
     }
 
     // MARK: - Private: Crop / Resize
 
-    /// 동물 박스에 여백을 붙여 자른다 — 다른 동물 쪽으로는 여백을 늘리지 않는다
+    /// 동물 상자를 긴 변에 맞춘 정사각형으로 넓혀 자른다(빈 곳 대신 실제 주변 배경) — 비율 무시하고 224×224로 늘리면 누운 고양이 같은 납작한 상자가 찌그러진다
+    /// 다른 동물 쪽으로는 넓히지 않고, 사진 끝에 걸리면 안쪽으로 민다 — 그래서 가끔 완전한 정사각형이 아닐 수 있다
     private func cropAnimal(from image: CGImage, boundingBox: CGRect, otherBoxes: [CGRect] = []) -> CGImage? {
         let width = CGFloat(image.width)
         let height = CGFloat(image.height)
+        // 정사각형은 픽셀 기준이라 픽셀 좌표로 계산한다(원점 좌하단, Vision과 같음)
+        func toPixels(_ rect: CGRect) -> CGRect {
+            CGRect(x: rect.minX * width, y: rect.minY * height, width: rect.width * width, height: rect.height * height)
+        }
+        let box = toPixels(boundingBox)
+        let side = max(box.width, box.height)
+        let cropWidth = min(side, width)
+        let cropHeight = min(side, height)
 
-        // 랜드마크 정렬이 없어서 얼굴보다 넉넉하게 여백을 둔다 (동물 전신/머리 박스는 사람 얼굴 박스보다 헐거움)
-        let scale: CGFloat = 1
-        let expandedWidth = boundingBox.width * scale
-        let expandedHeight = boundingBox.height * scale
-
-        var minX = boundingBox.minX - (expandedWidth - boundingBox.width) / 2
-        var maxX = minX + expandedWidth
-        var minY = boundingBox.minY - (expandedHeight - boundingBox.height) / 2
-        var maxY = minY + expandedHeight
+        var minX = box.midX - cropWidth / 2
+        var maxX = box.midX + cropWidth / 2
+        var minY = box.midY - cropHeight / 2
+        var maxY = box.midY + cropHeight / 2
+        if minX < 0 { maxX -= minX; minX = 0 }
+        if maxX > width { minX -= maxX - width; maxX = width }
+        if minY < 0 { maxY -= minY; minY = 0 }
+        if maxY > height { minY -= maxY - height; maxY = height }
+        let boundingBox = box
 
         // 다른 동물 쪽으로는 마진을 늘리지 않는다(섞이면 임베딩이 오염된다) — 탐지 박스보다 줄이지도 않는다
-        for other in otherBoxes {
+        for other in otherBoxes.map(toPixels) {
             let dx = other.midX - boundingBox.midX
             let dy = other.midY - boundingBox.midY
 
@@ -151,17 +163,13 @@ public actor AnimalEmbeddingService {
             }
         }
 
-        let clampedX = max(0, minX)
-        let clampedY = max(0, minY)
-        let clampedWidth = min(maxX - minX, 1.0 - clampedX)
-        let clampedHeight = min(maxY - minY, 1.0 - clampedY)
+        minX = max(0, minX)
+        minY = max(0, minY)
+        maxX = min(width, maxX)
+        maxY = min(height, maxY)
 
-        let rect = CGRect(
-            x: clampedX * width,
-            y: (1.0 - clampedY - clampedHeight) * height,
-            width: clampedWidth * width,
-            height: clampedHeight * height
-        )
+        // CGImage는 원점이 좌상단이라 세로를 뒤집는다
+        let rect = CGRect(x: minX, y: height - maxY, width: maxX - minX, height: maxY - minY)
         return image.cropping(to: rect)
     }
 

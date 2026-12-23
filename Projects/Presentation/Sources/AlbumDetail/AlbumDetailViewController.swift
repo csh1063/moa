@@ -270,13 +270,19 @@ final class AlbumDetailViewController: BaseViewController {
 
         output.name
             .receive(on: DispatchQueue.main)
-            .sink { [weak self] name in self?.naviView.setTitle(name) }
+            .sink { [weak self] name in
+                if name.isEmpty {
+                    self?.naviView.setTitle(AlbumDetailViewModel.unnamedTitle, color: Theme.textTertiary)
+                } else {
+                    self?.naviView.setTitle(name)
+                }
+            }
             .store(in: &cancellables)
 
         output.photos
             .receive(on: DispatchQueue.main)
-            .map { photos -> [PhotoCellItemViewModel] in
-                photos.map { PhotoCellItemViewModel(localIdentifier: $0.localIdentifier, isVideo: $0.isVideo) }
+            .map { [viewModel] photos -> [PhotoCellItemViewModel] in
+                photos.map { PhotoCellItemViewModel(localIdentifier: $0.localIdentifier, mediaKind: viewModel.mediaKind(of: $0)) }
             }
             .sink { [weak self] photos in self?.applySnapshot(with: photos) }
             .store(in: &cancellables)
@@ -328,6 +334,9 @@ final class AlbumDetailViewController: BaseViewController {
                     row.configure(section: section, imageLoader: viewModel)
                     row.onTapMore = { [weak self] in
                         self?.viewModel.send(.tapMore(sectionId: section.id))
+                    }
+                    row.onTapPhoto = { [weak self] index in
+                        self?.viewModel.send(.tapCategoryPhoto(sectionId: section.id, index: index))
                     }
                     categoryStackView.addArrangedSubview(row)
                 }
@@ -494,7 +503,6 @@ extension AlbumDetailViewController {
     private func configureDataSource() {
         let cellRegistration = UICollectionView.CellRegistration<PhotoCell, PhotoCellItemViewModel> { [weak self] cell, indexPath, cellViewModel in
             guard let self else { return }
-            // 얼굴 크롭 디버깅용 로더는 FaceAlbumImageLoader(viewModel: self.viewModel)로 잠깐 바꿔서 테스트 가능
             cell.configure(with: cellViewModel, index: indexPath.row, imageLoader: self.viewModel)
             cell.setSelectionMode(isMultiSelectMode)
             cell.setSelected(selectedIdentifiers.contains(cellViewModel.localIdentifier))
@@ -553,11 +561,9 @@ extension AlbumDetailViewController {
         var snapshot = NSDiffableDataSourceSnapshot<Int, PhotoCellItemViewModel>()
         snapshot.appendSections([0])
         snapshot.appendItems(photos)
-        let startedAt = Date()
         // 처음 채울 때와 다음 페이지를 붙일 때는 애니메이션 없이, 지워서 줄어들 때만 애니메이션
         let currentCount = dataSource.snapshot().numberOfItems
         dataSource.apply(snapshot, animatingDifferences: currentCount > 0 && photos.count < currentCount)
-        debugLog("⏱️ [앨범 상세] 그리드 \(photos.count)장 반영 — \(String(format: "%.2f", Date().timeIntervalSince(startedAt)))초")
     }
 }
 

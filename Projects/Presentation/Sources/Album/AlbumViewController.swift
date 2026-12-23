@@ -34,7 +34,7 @@ final class AlbumViewController: BaseViewController {
     private var cachedSections: [AlbumSection] = []
     private var cachedItemCounts: [AlbumSection: Int] = [:]
     private var categoryRealCount = 0
-    private var categoryHasVideo = false
+    private var categoryMediaCount = 0
 
     private let viewModel: AlbumViewModel
 
@@ -79,6 +79,9 @@ final class AlbumViewController: BaseViewController {
         view.addSubview(collectionView)
         view.addSubview(naviView)
         view.addSubview(emptyView)
+        // 앨범을 읽기 전에는 아무것도 안 보이게 — 읽은 뒤 없으면 빈 화면, 있으면 앨범
+        emptyView.isHidden = true
+        naviView.isHidden = true
 
         self.configureDataSource()
 
@@ -263,11 +266,11 @@ final class AlbumViewController: BaseViewController {
         )
         let item = NSCollectionLayoutItem(layoutSize: itemSize)
 
-        // 영상 카드는 카테고리 카드 묶음과 여백을 두고 떨어뜨린다
+        // 영상·라이브·연사 묶음은 카테고리 카드 묶음과 여백을 두고 떨어뜨린다
         let realCategoryCount = categoryRealCount
-        let hasVideo = categoryHasVideo
+        let mediaCount = categoryMediaCount
 
-        if hasVideo && realCategoryCount > 0 {
+        if mediaCount > 0 && realCategoryCount > 0 {
             let gap: CGFloat = 16
 
             let categoryGroupSize = NSCollectionLayoutSize(
@@ -276,17 +279,17 @@ final class AlbumViewController: BaseViewController {
             )
             let categoryGroup = NSCollectionLayoutGroup.vertical(layoutSize: categoryGroupSize, repeatingSubitem: item, count: realCategoryCount)
 
-            let videoGroupSize = NSCollectionLayoutSize(
+            let mediaGroupSize = NSCollectionLayoutSize(
                 widthDimension: .fractionalWidth(1.0),
-                heightDimension: .absolute(rowHeight)
+                heightDimension: .absolute(rowHeight * CGFloat(mediaCount))
             )
-            let videoGroup = NSCollectionLayoutGroup.vertical(layoutSize: videoGroupSize, subitems: [item])
+            let mediaGroup = NSCollectionLayoutGroup.vertical(layoutSize: mediaGroupSize, repeatingSubitem: item, count: mediaCount)
 
             let outerGroupSize = NSCollectionLayoutSize(
                 widthDimension: .fractionalWidth(1.0),
-                heightDimension: .absolute(rowHeight * CGFloat(realCategoryCount) + gap + rowHeight)
+                heightDimension: .absolute(rowHeight * CGFloat(realCategoryCount + mediaCount) + gap)
             )
-            let outerGroup = NSCollectionLayoutGroup.vertical(layoutSize: outerGroupSize, subitems: [categoryGroup, videoGroup])
+            let outerGroup = NSCollectionLayoutGroup.vertical(layoutSize: outerGroupSize, subitems: [categoryGroup, mediaGroup])
             outerGroup.interItemSpacing = .fixed(gap)
 
             let section = NSCollectionLayoutSection(group: outerGroup)
@@ -407,10 +410,11 @@ extension AlbumViewController {
 
         let categoryRegistration = UICollectionView.CellRegistration<CategoryAlbumCell, CategoryAlbumCellViewModel> { [weak self] cell, indexPath, vm in
             guard let self else { return }
-            if vm.album.from == "video" {
-                // 영상은 카테고리 묶음에 잇지 않고 별도 카드로 맨 뒤에
-                cell.isFirst = true
-                cell.isLast = true
+            if AlbumSection.mediaAlbumFromValues.contains(vm.album.from) {
+                // 영상·라이브·연사는 카테고리 묶음에 잇지 않고 따로 묶어서 맨 뒤에
+                let mediaIndex = indexPath.item - self.categoryRealCount
+                cell.isFirst = (mediaIndex == 0)
+                cell.isLast  = (mediaIndex == self.categoryMediaCount - 1)
             } else if vm.album.from == "library" {
                 // "가져온 앨범"은 이 섹션의 실제 개수로 경계를 정한다
                 let count = self.cachedItemCounts[.library] ?? 0
@@ -510,8 +514,8 @@ extension AlbumViewController {
         cachedSections = data.sections
         cachedItemCounts = data.sections.reduce(into: [:]) { $0[$1] = data.items[$1]?.count ?? 0 }
         let categoryItems = data.items[.category] ?? []
-        categoryRealCount = categoryItems.filter { $0.album.from != "video" }.count
-        categoryHasVideo = categoryItems.contains { $0.album.from == "video" }
+        categoryMediaCount = categoryItems.filter { AlbumSection.mediaAlbumFromValues.contains($0.album.from) }.count
+        categoryRealCount = categoryItems.count - categoryMediaCount
 
         // 레이아웃은 다시 만들지 않는다 — 섹션 프로바이더가 캐시를 읽어서 apply만으로 갱신된다
         dataSource.apply(snapshot, animatingDifferences: true)

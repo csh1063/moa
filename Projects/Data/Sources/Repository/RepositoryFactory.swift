@@ -15,6 +15,9 @@ public final class RepositoryFactory {
     private let serviceFactory: ServiceFactory
 
     public init(container: ModelContainer, serviceFactory: ServiceFactory) {
+        #if DEBUG
+        Self.logInferredInverses(container)
+        #endif
         self.container = container
         self.serviceFactory = serviceFactory
     }
@@ -102,4 +105,19 @@ public final class RepositoryFactory {
     public lazy var legacyAccessRepository: LegacyAccessRepository = {
         DefaultLegacyAccessRepository(service: serviceFactory.keychainService)
     }()
+
+    #if DEBUG
+    /// inverse를 코드에 안 적은 관계를 SwiftData가 실행 중에 짝으로 추론했는지 확인용 — 짝이면 entity.cluster 설정마다 반대쪽 배열도 갱신된다
+    static func logInferredInverses(_ container: ModelContainer) {
+        let pairs: [(entity: String, relationship: String)] = [
+            ("FaceEmbeddingEntity", "cluster"), ("ClusterEntity", "faceEmbeddings"),
+            ("AnimalEmbeddingEntity", "cluster"), ("AnimalClusterEntity", "animalEmbeddings"),
+            ("PhotoEntity", "albums")  // 비교용: 코드에 inverse를 적은 관계
+        ]
+        for pair in pairs {
+            let relationship = container.schema.entitiesByName[pair.entity]?.relationshipsByName[pair.relationship]
+            debugLog("🔗 [inverse] \(pair.entity).\(pair.relationship) → \(relationship?.inverseName ?? "없음")")
+        }
+    }
+    #endif
 }

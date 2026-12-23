@@ -56,7 +56,6 @@ public final class AlbumListCoordinator: BaseCoordinator {
 
     private func pop() {
         navigationController.popViewController(animated: true)
-        self.remove(coordinator: self)
     }
 
     func moveDetail(album: Album, isSelectMode: Bool) {
@@ -74,8 +73,7 @@ public final class AlbumListCoordinator: BaseCoordinator {
         let useCase = diContainer.makeLibraryAlbumImportUseCase()
         let modalNav = UINavigationController()
         let importCoordinator = LibraryAlbumPickerCoordinator(useCase: useCase, navigationController: modalNav)
-        self.start(coordinator: importCoordinator)
-        navigationController.present(modalNav, animated: true)
+        presentChild(importCoordinator, in: modalNav, from: navigationController)
     }
 
     /// 앨범을 길게 눌렀을 때 — 앨범 상세의 "..." 버튼과 완전히 동일한 메뉴를 상세 화면 진입 없이 띄운다.

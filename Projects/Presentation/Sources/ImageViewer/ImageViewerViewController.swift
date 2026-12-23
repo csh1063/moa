@@ -19,6 +19,8 @@ final class ImageViewerViewController: UIViewController {
     private var currentIndex: Int
     private var beganY: CGFloat = 0
     private var hasScrolledToInitialIndex = false
+    /// 연사 뷰어를 띄울 때 쓰는 전환 — transitioningDelegate는 weak라 여기서 붙잡아 둔다
+    private let burstTransition = BurstViewerTransition()
 
     // MARK: - UI
 
@@ -47,15 +49,61 @@ final class ImageViewerViewController: UIViewController {
         return button
     }()
 
+    /// 체크 그림 원본이 18pt라 작아 보여서 키워 그린다 — 누르는 영역은 닫기 버튼과 같은 40pt
+    private static let checkIconSize: CGFloat = 28
+
+    private static func checkIcon(_ name: String) -> UIImage? {
+        UIImage(named: name, in: .module, with: nil).map { icon in
+            UIGraphicsImageRenderer(size: CGSize(width: checkIconSize, height: checkIconSize))
+                .image { _ in icon.draw(in: CGRect(x: 0, y: 0, width: checkIconSize, height: checkIconSize)) }
+                .withRenderingMode(.alwaysTemplate)
+        }
+    }
+
     private let checkButton: UIButton = {
         let button = UIButton(type: .system)
-        button.setImage(UIImage(named: "lucide_circle", in: .module, with: nil), for: .normal)
+        button.setImage(ImageViewerViewController.checkIcon("lucide_circle"), for: .normal)
         button.tintColor = .white
         button.isHidden = true
         return button
     }()
 
+    /// 삭제를 처리해 줄 화면에서 열었을 때만 — 닫기 버튼과 같은 모양으로 오른쪽 끝에
+    private let deleteButton: UIButton = {
+        let button = UIButton(type: .system)
+        button.setImage(UIImage(named: "lucide_trash_2", in: .module, with: nil), for: .normal)
+        button.tintColor = .white
+        button.layer.cornerRadius = 20
+        button.clipsToBounds = true
+        return button
+    }()
+
+    /// 연사 대표 사진일 때만 보이는 "연사 N장" — 누르면 묶음 전체를 같은 뷰어로 연다
+    private let burstButton: UIButton = {
+        var config = UIButton.Configuration.filled()
+        // 아이콘 원본이 24pt라 글자(13pt)에 맞게 16pt로 줄인다
+        config.image = UIImage(named: "lucide_layers_horizontal", in: .module, with: nil).map { icon in
+            UIGraphicsImageRenderer(size: CGSize(width: 16, height: 16))
+                .image { _ in icon.draw(in: CGRect(x: 0, y: 0, width: 16, height: 16)) }
+                .withRenderingMode(.alwaysTemplate)
+        }
+        config.imagePadding = 6
+        config.baseForegroundColor = .white
+        config.baseBackgroundColor = UIColor.black.withAlphaComponent(0.4)
+        config.cornerStyle = .capsule
+        config.contentInsets = NSDirectionalEdgeInsets(top: 8, leading: 12, bottom: 8, trailing: 12)
+        let button = UIButton(configuration: config)
+        button.isHidden = true
+        return button
+    }()
+
     private let topBarView = UIView()
+    /// 연사 묶음 뷰어에서만 — 아래 미리보기 띠
+    private lazy var thumbnailStripView: ImageViewerThumbnailStripView? = viewModel.showsThumbnailStrip
+        ? ImageViewerThumbnailStripView(ids: viewModel.photoDetails.map(\.id), selectedIndex: currentIndex) { [weak viewModel] id, size, onImage in
+            viewModel?.loadThumbnail(id: id, size: size, onImage: onImage)
+        }
+        : nil
     private lazy var bottomInfoView: UIVisualEffectView = makeBottomInfoView()
 
     private let dateLabel: UILabel = {
@@ -134,7 +182,6 @@ final class ImageViewerViewController: UIViewController {
 
     private func setupViews() {
         view.addSubview(collectionView)
-        collectionView.snp.makeConstraints { make in make.edges.equalToSuperview() }
 
         view.addSubview(topBarView)
         topBarView.snp.makeConstraints { make in
@@ -155,8 +202,24 @@ final class ImageViewerViewController: UIViewController {
         topBarView.addSubview(buttonCoverView)
         topBarView.addSubview(dismissButton)
         topBarView.addSubview(checkButton)
+        topBarView.addSubview(burstButton)
 
         buttonCoverView.snp.makeConstraints { make in make.edges.equalTo(dismissButton) }
+
+        if viewModel.canDelete {
+            let deleteCoverView = UIVisualEffectView(effect: UIBlurEffect(style: .systemUltraThinMaterialDark))
+            deleteCoverView.isUserInteractionEnabled = false
+            deleteCoverView.layer.cornerRadius = 20
+            deleteCoverView.clipsToBounds = true
+            topBarView.addSubview(deleteCoverView)
+            topBarView.addSubview(deleteButton)
+            deleteButton.snp.makeConstraints { make in
+                make.trailing.equalToSuperview().inset(16)
+                make.centerY.equalTo(dismissButton)
+                make.width.height.equalTo(40)
+            }
+            deleteCoverView.snp.makeConstraints { make in make.edges.equalTo(deleteButton) }
+        }
 
         dismissButton.snp.makeConstraints { make in
             make.leading.equalToSuperview().inset(16)
@@ -169,11 +232,41 @@ final class ImageViewerViewController: UIViewController {
             make.width.height.equalTo(40)
         }
 
+        burstButton.snp.makeConstraints { make in
+            make.centerY.equalTo(dismissButton)
+            // 오른쪽 끝은 선택 모드면 체크 버튼, 삭제 가능하면 휴지통이 쓴다
+            if viewModel.isSelectionMode {
+                make.trailing.equalTo(checkButton.snp.leading).offset(-8)
+            } else if viewModel.canDelete {
+                make.trailing.equalTo(deleteButton.snp.leading).offset(-8)
+            } else {
+                make.trailing.equalToSuperview().inset(16)
+            }
+        }
+
         view.addSubview(bottomInfoView)
         bottomInfoView.snp.makeConstraints { make in
             make.leading.trailing.equalToSuperview().inset(16)
             make.bottom.equalTo(view.safeAreaLayoutGuide).offset(-8)
             make.height.equalTo(96)
+        }
+
+        if let thumbnailStripView {
+            // 묶음은 날짜·위치가 다 같아서 정보는 맨 아래, 띠는 그 위, 사진은 띠 위 남은 영역에 맞춘다
+            view.addSubview(thumbnailStripView)
+            thumbnailStripView.snp.makeConstraints { make in
+                make.leading.trailing.equalToSuperview()
+                make.bottom.equalTo(bottomInfoView.snp.top).offset(-12)
+                make.height.equalTo(ImageViewerThumbnailStripView.thumbnailSize)
+            }
+            // 위는 상단바 아래부터 — 사진은 상단바와 띠 사이 영역에 비율 유지로 맞춰진다
+            collectionView.snp.makeConstraints { make in
+                make.top.equalTo(topBarView.snp.bottom)
+                make.leading.trailing.equalToSuperview()
+                make.bottom.equalTo(thumbnailStripView.snp.top).offset(-12)
+            }
+        } else {
+            collectionView.snp.makeConstraints { make in make.edges.equalToSuperview() }
         }
 
         view.addSubview(label)
@@ -197,6 +290,46 @@ final class ImageViewerViewController: UIViewController {
             }
             .store(in: &cancellables)
 
+        output.mediaKindsResolved
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] in
+                guard let self else { return }
+                for indexPath in collectionView.indexPathsForVisibleItems {
+                    guard let imageCell = collectionView.cellForItem(at: indexPath) as? ImageViewerCell else { continue }
+                    attachLivePhotoIfNeeded(to: imageCell, index: indexPath.item)
+                }
+            }
+            .store(in: &cancellables)
+
+        output.burstFrameCount
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] count in
+                guard let self else { return }
+                burstButton.isHidden = count == 0
+                var title = AttributedString(String(localized: "연사 \(count)장", bundle: .module))
+                title.font = .systemFont(ofSize: 13, weight: .semibold)
+                burstButton.configuration?.attributedTitle = title
+            }
+            .store(in: &cancellables)
+
+        burstButton.publisher(for: .touchUpInside)
+            .sink { [weak self] _ in
+                guard let self, let burstViewModel = viewModel.makeBurstViewerViewModel() else { return }
+                let burstViewer = ImageViewerViewController(viewModel: burstViewModel)
+                // 아래 뷰어를 남겨 둬야 사진이 줄어드는 전환이 이어져 보인다
+                burstViewer.modalPresentationStyle = .overFullScreen
+                burstViewer.transitioningDelegate = burstTransition
+                present(burstViewer, animated: true)
+            }
+            .store(in: &cancellables)
+
+        // 띠를 문지르는 동안에도 계속 불린다 — 큰 사진이 따라 넘어가며 플립북처럼 보인다
+        thumbnailStripView?.onSelect = { [weak self] index in
+            guard let self else { return }
+            collectionView.scrollToItem(at: IndexPath(item: index, section: 0), at: .centeredHorizontally, animated: false)
+            moveToPage(index)
+        }
+
         output.selectedIdentifiers
             .receive(on: DispatchQueue.main)
             .sink { [weak self] identifiers in
@@ -206,6 +339,27 @@ final class ImageViewerViewController: UIViewController {
 
         dismissButton.publisher(for: .touchUpInside)
             .sink { [weak self] _ in self?.dismiss(animated: true) }
+            .store(in: &cancellables)
+
+        deleteButton.publisher(for: .touchUpInside)
+            .sink { [weak self] _ in self?.viewModel.send(.requestDelete) }
+            .store(in: &cancellables)
+
+        output.photoRemoved
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] index in
+                guard let self else { return }
+                guard let index else {
+                    dismiss(animated: true)
+                    return
+                }
+                (collectionView.cellForItem(at: IndexPath(item: currentIndex, section: 0)) as? VideoViewerCell)?.pause()
+                collectionView.performBatchUpdates {
+                    self.collectionView.deleteItems(at: [IndexPath(item: index, section: 0)])
+                }
+                currentIndex = viewModel.currentIndex
+                collectionView.scrollToItem(at: IndexPath(item: currentIndex, section: 0), at: .centeredHorizontally, animated: false)
+            }
             .store(in: &cancellables)
 
         checkButton.publisher(for: .touchUpInside)
@@ -259,6 +413,33 @@ final class ImageViewerViewController: UIViewController {
         collectionView.cellForItem(at: IndexPath(item: currentIndex, section: 0)) as? VideoViewerCell
     }
 
+    // MARK: - Transition (BurstViewerTransition)
+
+    /// 지금 보고 있는 사진의 이미지 뷰 — 이미지가 아직 없으면 nil(그땐 전환이 페이드만 된다)
+    var transitionImageView: UIImageView? {
+        guard let cell = collectionView.cellForItem(at: IndexPath(item: currentIndex, section: 0)) as? ImageViewerCell,
+              cell.imageView.image != nil else { return nil }
+        return cell.imageView
+    }
+
+    /// 이 뷰어의 사진 영역에 비율 유지로 맞췄을 때 사진이 놓일 자리(container 좌표)
+    func transitionImageFrame(for imageSize: CGSize, in container: UIView) -> CGRect {
+        let area = collectionView.convert(collectionView.bounds, to: container)
+        guard imageSize.width > 0, imageSize.height > 0 else { return area }
+        let scale = min(area.width / imageSize.width, area.height / imageSize.height)
+        let size = CGSize(width: imageSize.width * scale, height: imageSize.height * scale)
+        return CGRect(x: area.midX - size.width / 2, y: area.midY - size.height / 2, width: size.width, height: size.height)
+    }
+
+    func setImageAreaHidden(_ hidden: Bool) {
+        collectionView.alpha = hidden ? 0 : 1
+    }
+
+    func setThumbnailStripOffscreen(_ offscreen: Bool) {
+        thumbnailStripView?.alpha = offscreen ? 0 : 1
+        thumbnailStripView?.transform = offscreen ? CGAffineTransform(translationX: 0, y: 40) : .identity
+    }
+
     // MARK: - Check Button
 
     private func updateCheckButton(selectedIdentifiers: Set<String>) {
@@ -268,7 +449,7 @@ final class ImageViewerViewController: UIViewController {
         let currentId = viewModel.photoDetails[safe: currentIndex]?.id ?? ""
         let isSelected = selectedIdentifiers.contains(currentId)
         let imageName = isSelected ? "lucide_circle_check" : "lucide_circle"
-        checkButton.setImage(UIImage(named: imageName, in: .module, with: nil), for: .normal)
+        checkButton.setImage(Self.checkIcon(imageName), for: .normal)
         checkButton.tintColor = isSelected ? Theme.primary : .white
     }
 
@@ -300,8 +481,7 @@ final class ImageViewerViewController: UIViewController {
                 locationLabel.text = components.joined(separator: " ")
                 locationLabel.textColor = .white.withAlphaComponent(0.92)
             }
-            label.isHidden = false
-//            label.text = photoDetail.id + "\n" + photoDetail.labels.map { "\($0.name): \($0.confidence)" }.joined(separator: "\n")
+            label.isHidden = true
         } else {
             label.isHidden = true
             albumBadge.isHidden = false
@@ -386,12 +566,24 @@ extension ImageViewerViewController: UICollectionViewDataSource {
         let cell = collectionView.dequeueReusableCell(withReuseIdentifier: ImageViewerCell.identifier, for: indexPath)
         if let imageCell = cell as? ImageViewerCell {
             imageCell.currentPhotoId = photoDetail.id
-            viewModel.loadImageProgressive(id: photoDetail.id, size: collectionView.bounds.size) { [weak imageCell] image, _ in
+            imageCell.imageLoadTask = viewModel.loadViewerImage(id: photoDetail.id, size: collectionView.bounds.size) { [weak imageCell] image, _ in
                 guard let imageCell, imageCell.currentPhotoId == photoDetail.id else { return }
                 imageCell.configure(image: image)
             }
+            attachLivePhotoIfNeeded(to: imageCell, index: indexPath.item)
         }
         return cell
+    }
+
+    /// 라이브면 정지 사진 위에 라이브를 얹는다 — 길게 누르면 재생(PHLivePhotoView 기본 제스처)
+    private func attachLivePhotoIfNeeded(to imageCell: ImageViewerCell, index: Int) {
+        guard viewModel.mediaKind(at: index) == .live, !imageCell.hasLivePhoto else { return }
+        let id = viewModel.photoDetails[index].id
+        Task { [weak imageCell, viewModel] in
+            let livePhoto = await viewModel.loadLivePhoto(id: id)
+            guard let imageCell, imageCell.currentPhotoId == id else { return }
+            imageCell.setLivePhoto(livePhoto)
+        }
     }
 }
 
@@ -404,6 +596,12 @@ extension ImageViewerViewController: UICollectionViewDelegateFlowLayout {
 
     func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) {
         let page = Int(scrollView.contentOffset.x / scrollView.bounds.width)
+        moveToPage(page)
+        thumbnailStripView?.select(index: currentIndex, animated: true)
+    }
+
+    /// 스와이프로 넘기거나 미리보기 띠를 눌러 다른 사진으로 갔을 때
+    private func moveToPage(_ page: Int) {
         guard page != currentIndex else { return }
         // 스와이프로 다음 항목으로 넘어갈 때, 재생 중이던 영상이 화면 밖에서도 계속 도는 걸 막는다
         let previousIndexPath = IndexPath(item: currentIndex, section: 0)

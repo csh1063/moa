@@ -18,7 +18,8 @@ public final class AnimalEmbeddingEntity {
     public var boundingBoxWidth: Double
     public var boundingBoxHeight: Double
     public var species: String
-    /// VNRecognizeAnimalsRequest 탐지 confidence (0~1) — 사람 얼굴의 captureQuality에 대응하는 대체 신호
+    /// 대표 사진 고르는 점수(FastViT 개·고양이 점수 × √상자넓이) — 예전엔 iOS 탐지 confidence였고, DB 구조를 안 바꾸려고 이름만 그대로 둔다
+    /// TODO: 다음에 DB 스키마를 크게 바꿀 때 coverScore로 이름 변경(마이그레이션 포함) — 도메인 AnimalEmbedding도 같이
     public var detectionConfidence: Double = 0
 
     public var photo: PhotoEntity?

@@ -27,7 +27,7 @@ public final class SplashViewModel: BaseViewModel {
     private let input = PassthroughSubject<Input, Never>()
 
     @Published private var finished: Bool = false
-    /// 스플래시 체크 진행률 — 앞 절반 삭제된 사진 정리, 뒷 절반 커버/개수 동기화
+    /// 스플래시 체크 진행률 — 사진첩에서 지워진 사진 정리(앨범 개수·대표도 그때 같이 고쳐진다)
     @Published private var progress: Double = 0
     private let appearSubject = PassthroughSubject<Void, Never>()
     private let animDoneSubject = PassthroughSubject<Void, Never>()
@@ -138,10 +138,9 @@ public final class SplashViewModel: BaseViewModel {
             for try await progressState in try await self.useCase.checkDeletedPhoto() {
                 switch progressState {
                 case .progress(let ratio):
-                    self.progress = ratio * 0.5
+                    self.progress = ratio
                 case .completed:
-                    self.progress = 0.5
-                    await self.syncData()
+                    self.progress = 1.0
                 case .unavailable(let reason):
                     debugLog("check reason: \(reason)")
                 }
@@ -152,23 +151,6 @@ public final class SplashViewModel: BaseViewModel {
         }
         // 성공/실패/unavailable 상관없이 한 번은 보내야 스플래시가 넘어간다 (사진 권한 해제 등으로 실패하면 영원히 멈췄음)
         appearSubject.send()
-    }
-
-    private func syncData() async {
-        do {
-            for try await progressState in try await self.useCase.syncCoverAndCount() {
-                switch progressState {
-                case .progress(let ratio):
-                    self.progress = 0.5 + ratio * 0.5
-                case .completed:
-                    self.progress = 1.0
-                case .unavailable(let reason):
-                    debugLog("syncData reason: \(reason)")
-                }
-            }
-        } catch {
-            debugLog("error: \(error.localizedDescription)")
-        }
     }
 
     private func start() async {

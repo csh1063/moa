@@ -65,3 +65,8 @@ public struct Album {
         self.clusterId = clusterId
     }
 }
+
+extension Album {
+    /// 종류별 앨범(영상·라이브·연사)의 from — name도 같은 값, 이 순서대로 화면 "컬렉션" 섹션 맨 뒤에 보인다
+    public static let mediaFromValues = ["video", "live", "burst"]
+}

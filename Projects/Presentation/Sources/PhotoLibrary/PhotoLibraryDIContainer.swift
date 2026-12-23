@@ -15,19 +15,23 @@ public final class PhotoLibraryDIContainer {
     private let photoLibraryRepository: PhotoLibraryRepository
     private let photoDataRepository: PhotoDataRepository
     private let labelDataRepository: PhotoLabelDataRepository
+    private let albumDataRepository: AlbumDataRepository
 
     public init(photoLibraryRepository: PhotoLibraryRepository,
                 photoDataRepository: PhotoDataRepository,
-                labelDataRepository: PhotoLabelDataRepository) {
+                labelDataRepository: PhotoLabelDataRepository,
+                albumDataRepository: AlbumDataRepository) {
         self.photoLibraryRepository = photoLibraryRepository
         self.photoDataRepository = photoDataRepository
         self.labelDataRepository = labelDataRepository
+        self.albumDataRepository = albumDataRepository
     }
 
     func makePhotoLibraryViewModel(tabbarViewModel: TabbarViewModel) -> PhotoLibraryViewModel {
         let useCase = DefaultPhotoLibraryUseCase(
             repository: photoLibraryRepository,
-            dataRepository: photoDataRepository
+            dataRepository: photoDataRepository,
+            albumDataRepository: albumDataRepository
         )
         let imageUseCase = DefaultPhotoImageUseCase(
             repository: photoLibraryRepository
@@ -38,7 +42,7 @@ public final class PhotoLibraryDIContainer {
                                      imageUseCase: imageUseCase)
     }
 
-    func makeImageViewerViewModel(photoDetails: [PhotoDetail], index: Int) -> ImageViewerViewModel {
+    func makeImageViewerViewModel(photoDetails: [PhotoDetail], index: Int, canDelete: Bool = false) -> ImageViewerViewModel {
 
         let imageUseCase = DefaultImageViewerUseCase(
             repository: photoLibraryRepository,
@@ -48,6 +52,7 @@ public final class PhotoLibraryDIContainer {
 
         return ImageViewerViewModel(photoDetails: photoDetails,
                                     initialIndex: index,
-                                    imageUseCase: imageUseCase)
+                                    imageUseCase: imageUseCase,
+                                    canDelete: canDelete)
     }
 }

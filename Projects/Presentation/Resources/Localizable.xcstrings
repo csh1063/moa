@@ -1,6 +1,40 @@
 {
   "sourceLanguage" : "ko",
   "strings" : {
+    "이름 없음" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No Name"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이름 없음"
+          }
+        }
+      }
+    },
+    "\"%@\" 앨범을 %lld장 가져왔어요" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Imported %2$lld photos from \"%1$@\""
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "\"%@\" 앨범을 %lld장 가져왔어요"
+          }
+        }
+      }
+    },
     "(필수) 개인정보 처리방침" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -69,6 +103,57 @@
         }
       }
     },
+    "%@님의 사진이 이 여행에 없어요. 동행자 연결을 끊을까요?" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ has no photos in this trip anymore. Remove them as a companion?"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@님의 사진이 이 여행에 없어요. 동행자 연결을 끊을까요?"
+          }
+        }
+      }
+    },
+    "%@님의 이 여행 마지막 사진이에요. 지우면 동행자 연결도 풀려요. 그래도 삭제할까요?" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This is %@'s last photo in this trip. Deleting it also removes them as a companion. Delete anyway?"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@님의 이 여행 마지막 사진이에요. 지우면 동행자 연결도 풀려요. 그래도 삭제할까요?"
+          }
+        }
+      }
+    },
+    "%@을(를) 삭제할까요?" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete %@?"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@을(를) 삭제할까요?"
+          }
+        }
+      }
+    },
     "%@의 %@" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -133,6 +218,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%lld개 앨범으로 정리했어요"
+          }
+        }
+      }
+    },
+    "%lld곳" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld places"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld곳"
           }
         }
       }
@@ -222,6 +324,23 @@
         }
       }
     },
+    "1분 이내" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Under a minute"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1분 이내"
+          }
+        }
+      }
+    },
     "1주 전" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -235,6 +354,57 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "1주 전"
+          }
+        }
+      }
+    },
+    "iCloud에 있는 사진을 받느라 데이터를 쓸 수 있어요" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Downloading photos from iCloud can use data"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloud에 있는 사진을 받느라 데이터를 쓸 수 있어요"
+          }
+        }
+      }
+    },
+    "iCloud에서 분석 용 사이즈를 받기 위해\n데이터가 소모되요.\nWi-Fi에서 진행하는 걸 권장해요.\n분석 시작할까요?" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Downloading analysis-sized images from iCloud\ncan use data.\nWe recommend doing this on Wi-Fi.\nStart analysis?"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloud에서 분석 용 사이즈를 받기 위해\n데이터가 소모되요.\nWi-Fi에서 진행하는 걸 권장해요.\n분석 시작할까요?"
+          }
+        }
+      }
+    },
+    "Wi-Fi에 연결해두면 좋아요" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connect to Wi-Fi"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wi-Fi에 연결해두면 좋아요"
           }
         }
       }
@@ -269,6 +439,74 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "yyyy년 M월 d일"
+          }
+        }
+      }
+    },
+    "가져오기 실패" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Import Failed"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "가져오기 실패"
+          }
+        }
+      }
+    },
+    "가져오기 완료" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Import Complete"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "가져오기 완료"
+          }
+        }
+      }
+    },
+    "가져온 앨범" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Imported Albums"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "가져온 앨범"
+          }
+        }
+      }
+    },
+    "가져올 수 있는 앨범이 없어요" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No albums to import"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "가져올 수 있는 앨범이 없어요"
           }
         }
       }
@@ -324,6 +562,40 @@
         }
       }
     },
+    "검색" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Search"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "검색"
+          }
+        }
+      }
+    },
+    "검색 결과가 없어요" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No results"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "검색 결과가 없어요"
+          }
+        }
+      }
+    },
     "결정" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -337,6 +609,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "결정"
+          }
+        }
+      }
+    },
+    "공유" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Share"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "공유"
+          }
+        }
+      }
+    },
+    "공유할 사진을 불러오지 못했어요" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't load the photos to share"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "공유할 사진을 불러오지 못했어요"
           }
         }
       }
@@ -358,6 +664,23 @@
         }
       }
     },
+    "구/동 이름이나 도로명 주소로 다시 검색해보세요" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Try searching with a district, neighborhood, or street address"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "구/동 이름이나 도로명 주소로 다시 검색해보세요"
+          }
+        }
+      }
+    },
     "기능 제안" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -371,6 +694,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "기능 제안"
+          }
+        }
+      }
+    },
+    "기존 앨범 삭제 중" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deleting existing albums"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "기존 앨범 삭제 중"
           }
         }
       }
@@ -443,19 +783,19 @@
         }
       }
     },
-    "날짜 앨범" : {
+    "나중에" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Date Album"
+            "value" : "Later"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "날짜 앨범"
+            "value" : "나중에"
           }
         }
       }
@@ -494,6 +834,74 @@
         }
       }
     },
+    "날짜 확인" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Checking dates"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "날짜 확인"
+          }
+        }
+      }
+    },
+    "날짜·여행 앨범부터 먼저 뜨고,\n나머지도 분석하는 동안 하나씩 완성돼요" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Date and trip albums appear first,\nand the rest fill in as analysis continues"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "날짜·여행 앨범부터 먼저 뜨고,\n나머지도 분석하는 동안 하나씩 완성돼요"
+          }
+        }
+      }
+    },
+    "날짜·여행·인물·반려동물까지\n사진을 자동으로 분류해 앨범을 만들어요" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Automatically sorts your photos into\ndate, trip, people, and pet albums"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "날짜·여행·인물·반려동물까지\n사진을 자동으로 분류해 앨범을 만들어요"
+          }
+        }
+      }
+    },
+    "날짜순" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "By Date"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "날짜순"
+          }
+        }
+      }
+    },
     "날짜와 좌표로 정리해요" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -507,6 +915,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "날짜와 좌표로 정리해요"
+          }
+        }
+      }
+    },
+    "내 동네" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "My Place"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "내 동네"
           }
         }
       }
@@ -541,6 +966,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "다른 사람 인가요?"
+          }
+        }
+      }
+    },
+    "다른 앱으로 가거나 화면을 끄면 잠시 멈춰요" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Analysis pauses if you switch apps or lock the screen"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "다른 앱으로 가거나 화면을 끄면 잠시 멈춰요"
+          }
+        }
+      }
+    },
+    "다시 만들기" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rebuild"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "다시 만들기"
           }
         }
       }
@@ -630,6 +1089,176 @@
         }
       }
     },
+    "대기" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Waiting"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "대기"
+          }
+        }
+      }
+    },
+    "대표" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cover"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "대표"
+          }
+        }
+      }
+    },
+    "대표 사진 변경" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Change Cover Photo"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "대표 사진 변경"
+          }
+        }
+      }
+    },
+    "대표 사진으로 설정할 수 없어요" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Can't Set as Cover"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "대표 사진으로 설정할 수 없어요"
+          }
+        }
+      }
+    },
+    "대표로 쓸 사진을 선택해주세요" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Select a photo to use as the cover"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "대표로 쓸 사진을 선택해주세요"
+          }
+        }
+      }
+    },
+    "더보기" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "More"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "더보기"
+          }
+        }
+      }
+    },
+    "동네 수정" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edit Place"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "동네 수정"
+          }
+        }
+      }
+    },
+    "동네 이름" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Place Name"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "동네 이름"
+          }
+        }
+      }
+    },
+    "동네 이름 입력" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enter place name"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "동네 이름 입력"
+          }
+        }
+      }
+    },
+    "동네 추가" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add Place"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "동네 추가"
+          }
+        }
+      }
+    },
     "동물 앨범" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -681,6 +1310,23 @@
         }
       }
     },
+    "동행자 연결 확인" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Check Companions"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "동행자 연결 확인"
+          }
+        }
+      }
+    },
     "디스플레이 모드" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -694,6 +1340,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "디스플레이 모드"
+          }
+        }
+      }
+    },
+    "떼어낼 그룹을 고르면 새 앨범으로 분리돼요" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pick the groups to split them into a new album"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "떼어낼 그룹을 고르면 새 앨범으로 분리돼요"
           }
         }
       }
@@ -800,6 +1463,23 @@
         }
       }
     },
+    "목록에 보일 이름을 정해주세요" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose a name to show in the list"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "목록에 보일 이름을 정해주세요"
+          }
+        }
+      }
+    },
     "문의 / 피드백" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -902,6 +1582,23 @@
         }
       }
     },
+    "바뀐 동네를 반영하려면 여행 앨범을 처음부터 다시 만들어야 해요\n직접 편집한 여행 앨범도 다시 만들어져요" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Travel albums need to be rebuilt from scratch to reflect the changed places.\nAlbums you edited will be rebuilt too."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "바뀐 동네를 반영하려면 여행 앨범을 처음부터 다시 만들어야 해요\n직접 편집한 여행 앨범도 다시 만들어져요"
+          }
+        }
+      }
+    },
     "반려동물" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -915,6 +1612,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "반려동물"
+          }
+        }
+      }
+    },
+    "반려동물 분석" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pet analysis"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "반려동물 분석"
+          }
+        }
+      }
+    },
+    "반려동물 앨범" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pet albums"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "반려동물 앨범"
           }
         }
       }
@@ -953,19 +1684,19 @@
         }
       }
     },
-    "분류" : {
+    "분류순" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Category"
+            "value" : "By Category"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "분류"
+            "value" : "분류순"
           }
         }
       }
@@ -1055,6 +1786,74 @@
         }
       }
     },
+    "분석된 사진으로 앨범을 다시 만들고 있어요\n완료될 때까지 조금만 기다려주세요" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rebuilding albums from your analyzed photos.\nPlease wait a moment until it's done"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "분석된 사진으로 앨범을 다시 만들고 있어요\n완료될 때까지 조금만 기다려주세요"
+          }
+        }
+      }
+    },
+    "분석이 끝난 뒤 다시 시도해주세요" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Please try again after the analysis finishes."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "분석이 끝난 뒤 다시 시도해주세요"
+          }
+        }
+      }
+    },
+    "분석이 진행 중이에요" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Analysis in progress"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "분석이 진행 중이에요"
+          }
+        }
+      }
+    },
+    "분석이 진행 중일 때는 사진과 앨범을 삭제할 수 없어요\n분석이 끝난 뒤 다시 시도해주세요" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You can't delete photos or albums during analysis.\nPlease try again when it's finished."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "분석이 진행 중일 때는 사진과 앨범을 삭제할 수 없어요\n분석이 끝난 뒤 다시 시도해주세요"
+          }
+        }
+      }
+    },
     "분석하기" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1072,19 +1871,19 @@
         }
       }
     },
-    "iCloud에서 분석 용 사이즈를 받기 위해\n데이터가 소모되요.\nWi-Fi에서 진행하는 걸 권장해요.\n분석 시작할까요?" : {
+    "분석하는 동안 화면이 켜져 있어서 배터리를 많이 쓸 수 있어요" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Downloading analysis-sized images from iCloud\ncan use data.\nWe recommend doing this on Wi-Fi.\nStart analysis?"
+            "value" : "The screen stays on while analyzing, which can use a lot of battery"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "iCloud에서 분석 용 사이즈를 받기 위해\n데이터가 소모되요.\nWi-Fi에서 진행하는 걸 권장해요.\n분석 시작할까요?"
+            "value" : "분석하는 동안 화면이 켜져 있어서 배터리를 많이 쓸 수 있어요"
           }
         }
       }
@@ -1102,6 +1901,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "분석한 사진 수"
+          }
+        }
+      }
+    },
+    "분석할 사진" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Photos to analyze"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "분석할 사진"
+          }
+        }
+      }
+    },
+    "비슷한 사진" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Similar Photos"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "비슷한 사진"
           }
         }
       }
@@ -1243,6 +2076,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "사진 분석 중"
+          }
+        }
+      }
+    },
+    "사진 분석을 시작할게요" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Let's analyze your photos"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "사진 분석을 시작할게요"
           }
         }
       }
@@ -1417,6 +2267,23 @@
         }
       }
     },
+    "사진을 탭하면 여행자로 넣거나 뺄 수 있어요" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tap a photo to add or remove a traveler"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "사진을 탭하면 여행자로 넣거나 뺄 수 있어요"
+          }
+        }
+      }
+    },
     "사진이 0개 앨범으로 정리했어요" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1468,6 +2335,23 @@
         }
       }
     },
+    "사진첩 앨범 불러오기" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Import Photo Albums"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "사진첩 앨범 불러오기"
+          }
+        }
+      }
+    },
     "삭제" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1481,6 +2365,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "삭제"
+          }
+        }
+      }
+    },
+    "삭제할 수 없어요" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Can't Delete"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "삭제할 수 없어요"
+          }
+        }
+      }
+    },
+    "새 사진" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New photos"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "새 사진"
           }
         }
       }
@@ -1502,6 +2420,23 @@
         }
       }
     },
+    "새 사진을 분석할게요" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Let's analyze your new photos"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "새 사진을 분석할게요"
+          }
+        }
+      }
+    },
     "새 앨범 만드는 중" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1515,6 +2450,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "새 앨범 만드는 중"
+          }
+        }
+      }
+    },
+    "새로운 버전으로 업데이트해야 계속 이용할 수 있어요." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Please update to the new version to keep using the app."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "새로운 버전으로 업데이트해야 계속 이용할 수 있어요."
+          }
+        }
+      }
+    },
+    "새로운 버전이 있어요. 업데이트하시겠어요?" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A new version is available. Would you like to update?"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "새로운 버전이 있어요. 업데이트하시겠어요?"
           }
         }
       }
@@ -1774,23 +2743,6 @@
         }
       }
     },
-    "시간" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Time"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "시간"
-          }
-        }
-      }
-    },
     "시스템" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1836,6 +2788,23 @@
         }
       }
     },
+    "아직 등록된 동네가 없어요\n오른쪽 위 + 버튼으로 추가해보세요" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No places yet\nTap + at the top right to add one"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "아직 등록된 동네가 없어요\n오른쪽 위 + 버튼으로 추가해보세요"
+          }
+        }
+      }
+    },
     "아직 분석하지 않은 사진이에요" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1849,6 +2818,39 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "아직 분석하지 않은 사진이에요"
+          }
+        }
+      }
+    },
+    "애플 사진 앱에서 삭제" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete from Photos App"
+          }
+        }
+      }
+    },
+    "애플 사진 앱에서 삭제할까요?" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete from the Photos app?"
+          }
+        }
+      }
+    },
+    "애플 사진 앱에서 삭제할까요?\n모아 앨범에서도 모두 빠져요" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete from the Photos app?\nIt will also be removed from all moa albums."
           }
         }
       }
@@ -1883,6 +2885,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "앨범"
+          }
+        }
+      }
+    },
+    "앨범 %lld개, 사진 %lld장을 가져왔어요" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Imported %lld albums and %lld photos"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "앨범 %lld개, 사진 %lld장을 가져왔어요"
+          }
+        }
+      }
+    },
+    "앨범 다시 만드는 중" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rebuilding Albums"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "앨범 다시 만드는 중"
           }
         }
       }
@@ -1934,23 +2970,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "앨범 삭제 실패"
-          }
-        }
-      }
-    },
-    "앨범을 삭제하지 못했어요. 다시 시도해주세요" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Couldn't delete the album. Please try again."
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "앨범을 삭제하지 못했어요. 다시 시도해주세요"
           }
         }
       }
@@ -2108,6 +3127,23 @@
         }
       }
     },
+    "앨범을 가져오지 못했어요. 다시 시도해주세요" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't import the album. Please try again."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "앨범을 가져오지 못했어요. 다시 시도해주세요"
+          }
+        }
+      }
+    },
     "앨범을 삭제 할까요?\n사진은 삭제하지 않아요" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2121,6 +3157,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "앨범을 삭제 할까요?\n사진은 삭제하지 않아요"
+          }
+        }
+      }
+    },
+    "앨범을 삭제하지 못했어요. 다시 시도해주세요" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't delete the album. Please try again."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "앨범을 삭제하지 못했어요. 다시 시도해주세요"
+          }
+        }
+      }
+    },
+    "앨범이 순서대로 만들어져요" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Albums are created one by one"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "앨범이 순서대로 만들어져요"
           }
         }
       }
@@ -2176,6 +3246,74 @@
         }
       }
     },
+    "앱을 켜두면 좋아요" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keep the app open"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "앱을 켜두면 좋아요"
+          }
+        }
+      }
+    },
+    "약 %lld분" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "About %lld min"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "약 %lld분"
+          }
+        }
+      }
+    },
+    "약 %lld시간" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "About %lld hr"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "약 %lld시간"
+          }
+        }
+      }
+    },
+    "약 %lld시간 %lld분" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "About %lld hr %lld min"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "약 %lld시간 %lld분"
+          }
+        }
+      }
+    },
     "어제" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2193,6 +3331,40 @@
         }
       }
     },
+    "얼굴" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Faces"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "얼굴"
+          }
+        }
+      }
+    },
+    "얼굴 분석" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Face analysis"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "얼굴 분석"
+          }
+        }
+      }
+    },
     "얼굴 앨범" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2206,6 +3378,91 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "얼굴 앨범"
+          }
+        }
+      }
+    },
+    "업데이트" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Update"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "업데이트"
+          }
+        }
+      }
+    },
+    "업데이트 안내" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Update Available"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "업데이트 안내"
+          }
+        }
+      }
+    },
+    "업데이트 필요" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Update Required"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "업데이트 필요"
+          }
+        }
+      }
+    },
+    "없음" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "None"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "없음"
+          }
+        }
+      }
+    },
+    "여기 있는 동네 근처(20km)에서 찍은 사진은 여행 앨범으로 묶지 않아요" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Photos taken near these places (20km) are not grouped into travel albums"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "여기 있는 동네 근처(20km)에서 찍은 사진은 여행 앨범으로 묶지 않아요"
           }
         }
       }
@@ -2278,6 +3535,40 @@
         }
       }
     },
+    "여행 앨범을 다시 만들까요?" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rebuild travel albums?"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "여행 앨범을 다시 만들까요?"
+          }
+        }
+      }
+    },
+    "여행 제외 지역 %lld (자동)" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Excluded Area %lld (Auto)"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "여행 제외 지역 %lld (자동)"
+          }
+        }
+      }
+    },
     "여행 합치기" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2329,6 +3620,40 @@
         }
       }
     },
+    "여행지 확인" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Checking trips"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "여행지 확인"
+          }
+        }
+      }
+    },
+    "연결 끊기" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Disconnect"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "연결 끊기"
+          }
+        }
+      }
+    },
     "연구소" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2336,6 +3661,57 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "연구소"
+          }
+        }
+      }
+    },
+    "연사 %lld장" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Burst · %lld"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "연사 %lld장"
+          }
+        }
+      }
+    },
+    "영상은 대표 사진으로 선택할 수 없어요" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Videos can't be used as a cover photo"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "영상은 대표 사진으로 선택할 수 없어요"
+          }
+        }
+      }
+    },
+    "예상 시간" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Estimated time"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "예상 시간"
           }
         }
       }
@@ -2391,6 +3767,23 @@
         }
       }
     },
+    "완료" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Done"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "완료"
+          }
+        }
+      }
+    },
     "위치 정보 없음" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2404,6 +3797,57 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "위치 정보 없음"
+          }
+        }
+      }
+    },
+    "유지" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keep"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "유지"
+          }
+        }
+      }
+    },
+    "이 동네 근처에서 찍은 사진도 여행으로 묶이게 돼요" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Photos taken near this place can be grouped into trips again"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 동네 근처에서 찍은 사진도 여행으로 묶이게 돼요"
+          }
+        }
+      }
+    },
+    "이 사진을 대표로 사용할까요?" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use this photo as the cover?"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 사진을 대표로 사용할까요?"
           }
         }
       }
@@ -2472,23 +3916,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "이름을 정해주세요"
-          }
-        }
-      }
-    },
-    "인물" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "People"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "인물"
           }
         }
       }
@@ -2578,6 +4005,23 @@
         }
       }
     },
+    "일상 속 동네" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Home Areas"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "일상 속 동네"
+          }
+        }
+      }
+    },
     "잠시 후 다시 시도해주세요" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2629,6 +4073,23 @@
         }
       }
     },
+    "장소 앨범" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Place Album"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "장소 앨범"
+          }
+        }
+      }
+    },
     "저장" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2663,6 +4124,23 @@
         }
       }
     },
+    "적용" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apply"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "적용"
+          }
+        }
+      }
+    },
     "전문 보기" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2676,6 +4154,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "전문 보기"
+          }
+        }
+      }
+    },
+    "전체 가져오기" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Import All"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "전체 가져오기"
+          }
+        }
+      }
+    },
+    "전체 공유" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Share All"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "전체 공유"
           }
         }
       }
@@ -2731,6 +4243,23 @@
         }
       }
     },
+    "전체 자동 앨범" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "All Auto Albums"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "전체 자동 앨범"
+          }
+        }
+      }
+    },
     "전체 허용" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2761,6 +4290,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "접근 및 권한"
+          }
+        }
+      }
+    },
+    "정리 옵션" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Organizing Options"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "정리 옵션"
           }
         }
       }
@@ -2867,6 +4413,23 @@
         }
       }
     },
+    "종료" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quit"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "종료"
+          }
+        }
+      }
+    },
     "좌표 분석은 백그라운드에서 진행돼요" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2884,6 +4447,23 @@
         }
       }
     },
+    "좌표를 주소로" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Converting locations to addresses"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "좌표를 주소로"
+          }
+        }
+      }
+    },
     "좌표별 갯수" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2891,6 +4471,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "좌표별 갯수"
+          }
+        }
+      }
+    },
+    "주소 검색 (예: 성동구 성수동)" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Search address (e.g. Seongsu-dong, Seongdong-gu)"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "주소 검색 (예: 성동구 성수동)"
           }
         }
       }
@@ -2906,19 +4503,53 @@
         }
       }
     },
-    "주소 앨범" : {
+    "주소 정보 없음" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Address Album"
+            "value" : "No address info"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "주소 앨범"
+            "value" : "주소 정보 없음"
+          }
+        }
+      }
+    },
+    "주소 확인 중…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Finding address…"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "주소 확인 중…"
+          }
+        }
+      }
+    },
+    "주소를 찾을 수 없어요" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Address not found"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "주소를 찾을 수 없어요"
           }
         }
       }
@@ -2934,19 +4565,53 @@
         }
       }
     },
-    "중복" : {
+    "지난 분석 이후 추가된 사진이에요" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Duplicates"
+            "value" : "Photos added since the last analysis"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "중복"
+            "value" : "지난 분석 이후 추가된 사진이에요"
+          }
+        }
+      }
+    },
+    "진행중" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In progress"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "진행중"
+          }
+        }
+      }
+    },
+    "처음 한 번만 오래 걸려요" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only the first run takes a while"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "처음 한 번만 오래 걸려요"
           }
         }
       }
@@ -2964,6 +4629,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "초기화"
+          }
+        }
+      }
+    },
+    "초기화 중" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Resetting"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "초기화 중"
           }
         }
       }
@@ -3019,6 +4701,23 @@
         }
       }
     },
+    "충전기를 연결해두면 좋아요" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plug in your charger"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "충전기를 연결해두면 좋아요"
+          }
+        }
+      }
+    },
     "취소" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3036,19 +4735,87 @@
         }
       }
     },
-    "카테고리 앨범" : {
+    "컬렉션" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Category Album"
+            "value" : "Collections"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "카테고리 앨범"
+            "value" : "컬렉션"
+          }
+        }
+      }
+    },
+    "컬렉션 앨범" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Collection Album"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "컬렉션 앨범"
+          }
+        }
+      }
+    },
+    "타임라인" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Timeline"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "타임라인"
+          }
+        }
+      }
+    },
+    "타임라인 앨범" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Timeline Album"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "타임라인 앨범"
+          }
+        }
+      }
+    },
+    "표시할 위치 정보가 없어요" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No location information to show"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "표시할 위치 정보가 없어요"
           }
         }
       }
@@ -3230,1774 +4997,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "후보"
-          }
-        }
-      }
-    },
-    "분석이 진행 중이에요" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Analysis in progress"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "분석이 진행 중이에요"
-          }
-        }
-      }
-    },
-    "분석이 끝난 뒤 다시 시도해주세요" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Please try again after the analysis finishes."
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "분석이 끝난 뒤 다시 시도해주세요"
-          }
-        }
-      }
-    },
-    "초기화 중" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Resetting"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "초기화 중"
-          }
-        }
-      }
-    },
-    "기존 앨범 삭제 중" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Deleting existing albums"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "기존 앨범 삭제 중"
-          }
-        }
-      }
-    },
-    "앨범 다시 만드는 중" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Rebuilding Albums"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "앨범 다시 만드는 중"
-          }
-        }
-      }
-    },
-    "분석된 사진으로 앨범을 다시 만들고 있어요\n완료될 때까지 조금만 기다려주세요" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Rebuilding albums from your analyzed photos.\nPlease wait a moment until it's done"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "분석된 사진으로 앨범을 다시 만들고 있어요\n완료될 때까지 조금만 기다려주세요"
-          }
-        }
-      }
-    },
-    "사진을 탭하면 여행자로 넣거나 뺄 수 있어요" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tap a photo to add or remove a traveler"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "사진을 탭하면 여행자로 넣거나 뺄 수 있어요"
-          }
-        }
-      }
-    },
-    "떼어낼 그룹을 고르면 새 앨범으로 분리돼요" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pick the groups to split them into a new album"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "떼어낼 그룹을 고르면 새 앨범으로 분리돼요"
-          }
-        }
-      }
-    },
-    "정리 옵션" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Organizing Options"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "정리 옵션"
-          }
-        }
-      }
-    },
-    "%lld곳" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%lld places"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%lld곳"
-          }
-        }
-      }
-    },
-    "없음" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "None"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "없음"
-          }
-        }
-      }
-    },
-    "자주가는 동네" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Frequent Places"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "자주가는 동네"
-          }
-        }
-      }
-    },
-    "여행 제외 지역 %lld (자동)" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Excluded Area %lld (Auto)"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "여행 제외 지역 %lld (자동)"
-          }
-        }
-      }
-    },
-    "주소 정보 없음" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No address info"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "주소 정보 없음"
-          }
-        }
-      }
-    },
-    "%@을(를) 삭제할까요?" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Delete %@?"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@을(를) 삭제할까요?"
-          }
-        }
-      }
-    },
-    "이 동네 근처에서 찍은 사진도 여행으로 묶이게 돼요" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Photos taken near this place can be grouped into trips again"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "이 동네 근처에서 찍은 사진도 여행으로 묶이게 돼요"
-          }
-        }
-      }
-    },
-    "여기 있는 동네 근처(20km)에서 찍은 사진은 여행 앨범으로 묶지 않아요" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Photos taken near these places (20km) are not grouped into travel albums"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "여기 있는 동네 근처(20km)에서 찍은 사진은 여행 앨범으로 묶지 않아요"
-          }
-        }
-      }
-    },
-    "아직 등록된 동네가 없어요\n오른쪽 위 + 버튼으로 추가해보세요" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No places yet\nTap + at the top right to add one"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "아직 등록된 동네가 없어요\n오른쪽 위 + 버튼으로 추가해보세요"
-          }
-        }
-      }
-    },
-    "주소 검색 (예: 성동구 성수동)" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Search address (e.g. Seongsu-dong, Seongdong-gu)"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "주소 검색 (예: 성동구 성수동)"
-          }
-        }
-      }
-    },
-    "검색" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Search"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "검색"
-          }
-        }
-      }
-    },
-    "주소 확인 중…" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Finding address…"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "주소 확인 중…"
-          }
-        }
-      }
-    },
-    "적용" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Apply"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "적용"
-          }
-        }
-      }
-    },
-    "동네 추가" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Add Place"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "동네 추가"
-          }
-        }
-      }
-    },
-    "동네 수정" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Edit Place"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "동네 수정"
-          }
-        }
-      }
-    },
-    "주소를 찾을 수 없어요" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Address not found"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "주소를 찾을 수 없어요"
-          }
-        }
-      }
-    },
-    "검색 결과가 없어요" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No results"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "검색 결과가 없어요"
-          }
-        }
-      }
-    },
-    "구/동 이름이나 도로명 주소로 다시 검색해보세요" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Try searching with a district, neighborhood, or street address"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "구/동 이름이나 도로명 주소로 다시 검색해보세요"
-          }
-        }
-      }
-    },
-    "동네 이름" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Place Name"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "동네 이름"
-          }
-        }
-      }
-    },
-    "목록에 보일 이름을 정해주세요" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Choose a name to show in the list"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "목록에 보일 이름을 정해주세요"
-          }
-        }
-      }
-    },
-    "동네 이름 입력" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Enter place name"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "동네 이름 입력"
-          }
-        }
-      }
-    },
-    "내 동네" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "My Place"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "내 동네"
-          }
-        }
-      }
-    },
-    "여행 앨범을 다시 만들까요?" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Rebuild travel albums?"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "여행 앨범을 다시 만들까요?"
-          }
-        }
-      }
-    },
-    "바뀐 동네를 반영하려면 여행 앨범을 처음부터 다시 만들어야 해요\n직접 편집한 여행 앨범도 다시 만들어져요" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Travel albums need to be rebuilt from scratch to reflect the changed places.\nAlbums you edited will be rebuilt too."
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "바뀐 동네를 반영하려면 여행 앨범을 처음부터 다시 만들어야 해요\n직접 편집한 여행 앨범도 다시 만들어져요"
-          }
-        }
-      }
-    },
-    "나중에" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Later"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "나중에"
-          }
-        }
-      }
-    },
-    "다시 만들기" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Rebuild"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "다시 만들기"
-          }
-        }
-      }
-    },
-    "사진 분석을 시작할게요" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Let's analyze your photos"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "사진 분석을 시작할게요"
-          }
-        }
-      }
-    },
-    "처음 한 번만 오래 걸려요" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Only the first run takes a while"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "처음 한 번만 오래 걸려요"
-          }
-        }
-      }
-    },
-    "새 사진을 분석할게요" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Let's analyze your new photos"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "새 사진을 분석할게요"
-          }
-        }
-      }
-    },
-    "지난 분석 이후 추가된 사진이에요" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Photos added since the last analysis"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "지난 분석 이후 추가된 사진이에요"
-          }
-        }
-      }
-    },
-    "분석할 사진" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Photos to analyze"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "분석할 사진"
-          }
-        }
-      }
-    },
-    "새 사진" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "New photos"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "새 사진"
-          }
-        }
-      }
-    },
-    "예상 시간" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Estimated time"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "예상 시간"
-          }
-        }
-      }
-    },
-    "앱을 켜두면 좋아요" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Keep the app open"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "앱을 켜두면 좋아요"
-          }
-        }
-      }
-    },
-    "다른 앱으로 가거나 화면을 끄면 잠시 멈춰요" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Analysis pauses if you switch apps or lock the screen"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "다른 앱으로 가거나 화면을 끄면 잠시 멈춰요"
-          }
-        }
-      }
-    },
-    "충전기를 연결해두면 좋아요" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Plug in your charger"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "충전기를 연결해두면 좋아요"
-          }
-        }
-      }
-    },
-    "분석하는 동안 화면이 켜져 있어서 배터리를 많이 쓸 수 있어요" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The screen stays on while analyzing, which can use a lot of battery"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "분석하는 동안 화면이 켜져 있어서 배터리를 많이 쓸 수 있어요"
-          }
-        }
-      }
-    },
-    "Wi-Fi에 연결해두면 좋아요" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Connect to Wi-Fi"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Wi-Fi에 연결해두면 좋아요"
-          }
-        }
-      }
-    },
-    "iCloud에 있는 사진을 받느라 데이터를 쓸 수 있어요" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Downloading photos from iCloud can use data"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "iCloud에 있는 사진을 받느라 데이터를 쓸 수 있어요"
-          }
-        }
-      }
-    },
-    "1분 이내" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Under a minute"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "1분 이내"
-          }
-        }
-      }
-    },
-    "약 %lld분" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "About %lld min"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "약 %lld분"
-          }
-        }
-      }
-    },
-    "약 %lld시간" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "About %lld hr"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "약 %lld시간"
-          }
-        }
-      }
-    },
-    "약 %lld시간 %lld분" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "About %lld hr %lld min"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "약 %lld시간 %lld분"
-          }
-        }
-      }
-    },
-    "가져오기 실패" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Import Failed"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "가져오기 실패"
-          }
-        }
-      }
-    },
-    "가져오기 완료" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Import Complete"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "가져오기 완료"
-          }
-        }
-      }
-    },
-    "가져온 앨범" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Imported Albums"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "가져온 앨범"
-          }
-        }
-      }
-    },
-    "가져올 수 있는 앨범이 없어요" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No albums to import"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "가져올 수 있는 앨범이 없어요"
-          }
-        }
-      }
-    },
-    "공유" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Share"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "공유"
-          }
-        }
-      }
-    },
-    "공유할 사진을 불러오지 못했어요" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Couldn't load the photos to share"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "공유할 사진을 불러오지 못했어요"
-          }
-        }
-      }
-    },
-    "날짜 확인" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Checking dates"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "날짜 확인"
-          }
-        }
-      }
-    },
-    "날짜·여행 앨범부터 먼저 뜨고,\n나머지도 분석하는 동안 하나씩 완성돼요" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Date and trip albums appear first,\nand the rest fill in as analysis continues"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "날짜·여행 앨범부터 먼저 뜨고,\n나머지도 분석하는 동안 하나씩 완성돼요"
-          }
-        }
-      }
-    },
-    "날짜·여행·인물·반려동물까지\n사진을 자동으로 분류해 앨범을 만들어요" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Automatically sorts your photos into\ndate, trip, people, and pet albums"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "날짜·여행·인물·반려동물까지\n사진을 자동으로 분류해 앨범을 만들어요"
-          }
-        }
-      }
-    },
-    "날짜순" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "By Date"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "날짜순"
-          }
-        }
-      }
-    },
-    "대기" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Waiting"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "대기"
-          }
-        }
-      }
-    },
-    "대표" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Cover"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "대표"
-          }
-        }
-      }
-    },
-    "대표 사진 변경" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Change Cover Photo"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "대표 사진 변경"
-          }
-        }
-      }
-    },
-    "대표 사진으로 설정할 수 없어요" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Can't Set as Cover"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "대표 사진으로 설정할 수 없어요"
-          }
-        }
-      }
-    },
-    "대표로 쓸 사진을 선택해주세요" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Select a photo to use as the cover"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "대표로 쓸 사진을 선택해주세요"
-          }
-        }
-      }
-    },
-    "더보기" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "More"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "더보기"
-          }
-        }
-      }
-    },
-    "동행자 연결 확인" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Check Companions"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "동행자 연결 확인"
-          }
-        }
-      }
-    },
-    "반려동물 분석" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pet analysis"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "반려동물 분석"
-          }
-        }
-      }
-    },
-    "반려동물 앨범" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pet albums"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "반려동물 앨범"
-          }
-        }
-      }
-    },
-    "분류순" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "By Category"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "분류순"
-          }
-        }
-      }
-    },
-    "분석이 진행 중일 때는 사진과 앨범을 삭제할 수 없어요\n분석이 끝난 뒤 다시 시도해주세요" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "You can't delete photos or albums during analysis.\nPlease try again when it's finished."
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "분석이 진행 중일 때는 사진과 앨범을 삭제할 수 없어요\n분석이 끝난 뒤 다시 시도해주세요"
-          }
-        }
-      }
-    },
-    "비슷한 사진" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Similar photos"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "비슷한 사진"
-          }
-        }
-      }
-    },
-    "사진첩 앨범 불러오기" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Import Photo Albums"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "사진첩 앨범 불러오기"
-          }
-        }
-      }
-    },
-    "삭제할 수 없어요" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Can't Delete"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "삭제할 수 없어요"
-          }
-        }
-      }
-    },
-    "새로운 버전으로 업데이트해야 계속 이용할 수 있어요." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Please update to the new version to keep using the app."
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "새로운 버전으로 업데이트해야 계속 이용할 수 있어요."
-          }
-        }
-      }
-    },
-    "새로운 버전이 있어요. 업데이트하시겠어요?" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "A new version is available. Would you like to update?"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "새로운 버전이 있어요. 업데이트하시겠어요?"
-          }
-        }
-      }
-    },
-    "앨범을 가져오지 못했어요. 다시 시도해주세요" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Couldn't import the album. Please try again."
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "앨범을 가져오지 못했어요. 다시 시도해주세요"
-          }
-        }
-      }
-    },
-    "앨범이 순서대로 만들어져요" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Albums are created one by one"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "앨범이 순서대로 만들어져요"
-          }
-        }
-      }
-    },
-    "얼굴 분석" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Face analysis"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "얼굴 분석"
-          }
-        }
-      }
-    },
-    "얼굴/동물 앨범" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "People/Pet Albums"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "얼굴/동물 앨범"
-          }
-        }
-      }
-    },
-    "업데이트" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Update"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "업데이트"
-          }
-        }
-      }
-    },
-    "업데이트 안내" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Update Available"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "업데이트 안내"
-          }
-        }
-      }
-    },
-    "업데이트 필요" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Update Required"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "업데이트 필요"
-          }
-        }
-      }
-    },
-    "여행지 확인" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Checking trips"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "여행지 확인"
-          }
-        }
-      }
-    },
-    "연결 끊기" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Disconnect"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "연결 끊기"
-          }
-        }
-      }
-    },
-    "영상은 대표 사진으로 선택할 수 없어요" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Videos can't be used as a cover photo"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "영상은 대표 사진으로 선택할 수 없어요"
-          }
-        }
-      }
-    },
-    "완료" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Done"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "완료"
-          }
-        }
-      }
-    },
-    "유지" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Keep"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "유지"
-          }
-        }
-      }
-    },
-    "이 사진을 대표로 사용할까요?" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Use this photo as the cover?"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "이 사진을 대표로 사용할까요?"
-          }
-        }
-      }
-    },
-    "전체 가져오기" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Import All"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "전체 가져오기"
-          }
-        }
-      }
-    },
-    "전체 공유" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Share All"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "전체 공유"
-          }
-        }
-      }
-    },
-    "전체 자동 앨범" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "All Auto Albums"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "전체 자동 앨범"
-          }
-        }
-      }
-    },
-    "종료" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Quit"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "종료"
-          }
-        }
-      }
-    },
-    "좌표를 주소로" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Converting locations to addresses"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "좌표를 주소로"
-          }
-        }
-      }
-    },
-    "중복 사진 앨범" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Duplicate photo albums"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "중복 사진 앨범"
-          }
-        }
-      }
-    },
-    "지역 앨범" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Location albums"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "지역 앨범"
-          }
-        }
-      }
-    },
-    "진행중" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "In progress"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "진행중"
-          }
-        }
-      }
-    },
-    "표시할 위치 정보가 없어요" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No location information to show"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "표시할 위치 정보가 없어요"
-          }
-        }
-      }
-    },
-    "%@님의 이 여행 마지막 사진이에요. 지우면 동행자 연결도 풀려요. 그래도 삭제할까요?" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "This is %@'s last photo in this trip. Deleting it also removes them as a companion. Delete anyway?"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@님의 이 여행 마지막 사진이에요. 지우면 동행자 연결도 풀려요. 그래도 삭제할까요?"
-          }
-        }
-      }
-    },
-    "%@님의 사진이 이 여행에 없어요. 동행자 연결을 끊을까요?" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ has no photos in this trip anymore. Remove them as a companion?"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@님의 사진이 이 여행에 없어요. 동행자 연결을 끊을까요?"
-          }
-        }
-      }
-    },
-    "앨범 %lld개, 사진 %lld장을 가져왔어요" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Imported %lld albums and %lld photos"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "앨범 %lld개, 사진 %lld장을 가져왔어요"
-          }
-        }
-      }
-    },
-    "\"%@\" 앨범을 %lld장 가져왔어요" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Imported %2$lld photos from \"%1$@\""
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "\"%@\" 앨범을 %lld장 가져왔어요"
           }
         }
       }

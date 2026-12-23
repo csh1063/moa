@@ -55,7 +55,8 @@ public final class AlbumViewModel: BaseViewModel {
         let permission: AnyPublisher<PhotoPermission, Never>
     }
 
-    @Published private var sections = AlbumSectionsData()
+    /// nil = 아직 앨범을 안 읽음 — 빈 값으로 시작하면 읽기 전에 "앨범 없음" 화면이 잠깐 보였다
+    @Published private var sections: AlbumSectionsData?
     @Published private var albums: [Album] = []
     /// 섹션 만들기가 비동기라 늦게 끝난 옛 결과가 새 결과를 덮지 않게 순번을 맞춘다
     private var sectionBuildId = 0
@@ -95,7 +96,7 @@ public final class AlbumViewModel: BaseViewModel {
 
     public func transform() -> Output {
         return Output(
-            sections: $sections.eraseToAnyPublisher(),
+            sections: $sections.compactMap { $0 }.eraseToAnyPublisher(),
             albums: $albums.eraseToAnyPublisher(),
             isLoading: $isLoading.eraseToAnyPublisher(),
             permission: tabbarViewModel.transform().permission
@@ -154,6 +155,8 @@ public final class AlbumViewModel: BaseViewModel {
             await self.buildSections(from: albums)
         } catch {
             debugLog("loadAlbums 실패: \(error)")
+            // 못 읽었을 때 아무것도 없는 화면에 멈춰 있지 않게
+            if sections == nil { sections = AlbumSectionsData() }
         }
     }
 
@@ -161,7 +164,10 @@ public final class AlbumViewModel: BaseViewModel {
         sectionBuildId += 1
         let buildId = sectionBuildId
         let faceAlbums = albums.filter { AlbumSection.faceSectionFromValues.contains($0.from) && $0.photoCount >= 20 }
+        // 표지 사진 정보를 한 번에 읽어 둔다 — 셀마다 따로 물으면 사진 앱에 표지 수만큼 따로 묻게 된다
+        async let preload: Void = imageUseCase.preloadAssets(ids: albums.compactMap(\.coverPhotoIdentifier))
         let coverBoxes = (try? await albumUseCase.fetchCoverBoundingBoxes(albumIds: faceAlbums.map(\.id))) ?? [:]
+        await preload
         // 박스를 조회하는 사이 더 새 앨범 목록이 들어왔으면 그쪽 결과를 쓴다
         guard buildId == sectionBuildId else { return }
 
@@ -191,13 +197,14 @@ public final class AlbumViewModel: BaseViewModel {
                 .location(LocationAlbumCellViewModel(album: $1, isMost: $0 == 0))
             }
 
-        // 영상 앨범은 "분류" 섹션 맨 뒤에 고정
+        // 영상·라이브·연사 앨범은 "컬렉션" 섹션 맨 뒤에 고정
         let categoryAlbums = albums.filter { $0.from == "category" }
             .sorted { $0.photoCount > $1.photoCount }
             .map { AlbumType.category(CategoryAlbumCellViewModel(album: $0)) }
-        let videoAlbums = albums.filter { $0.from == "video" }
+        let mediaAlbums = AlbumSection.mediaAlbumFromValues
+            .flatMap { from in albums.filter { $0.from == from } }
             .map { AlbumType.category(CategoryAlbumCellViewModel(album: $0)) }
-        data.items[.category] = categoryAlbums + videoAlbums
+        data.items[.category] = categoryAlbums + mediaAlbums
 
         data.items[.face] = faceAlbums
             .sorted { $0.photoCount > $1.photoCount }

@@ -21,7 +21,8 @@ public struct AnimalEmbedding: Hashable, ClusterableEmbedding {
     public let boundingBox: CGRect
     public let species: AnimalSpecies
     public let photoId: String
-    /// 동물 탐지 confidence — 동물엔 화질 지표가 없어서 대표 사진 선정의 대체 신호로 쓴다
+    /// 대표 사진 고르는 점수(FastViT 개·고양이 점수 × √상자넓이) — 동물엔 화질 지표가 없어서 대신 쓴다, 이름은 예전(iOS 탐지 confidence) 그대로
+    /// TODO: 다음에 DB 스키마를 크게 바꿀 때 coverScore로 이름 변경 — AnimalEmbeddingEntity와 같이
     public let detectionConfidence: Float
 
     public init(

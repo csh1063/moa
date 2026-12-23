@@ -39,6 +39,26 @@ public final class DefaultPhotoLibraryRepository: PhotoLibraryRepository {
         try await self.libraryService.getImageIds()
     }
 
+    public func fetchLivePhotoIds() async throws -> [String] {
+        try await self.libraryService.getLivePhotoIds()
+    }
+
+    public func fetchBurstPhotoIds() async throws -> [String] {
+        try await self.libraryService.getBurstPhotoIds()
+    }
+
+    public func fetchMediaKinds(ids: [String]) async throws -> [String: PhotoMediaKind] {
+        try await self.libraryService.getAssets(ids: ids).reduce(into: [:]) { $0[$1.localIdentifier] = $1.mediaKind }
+    }
+
+    public func fetchBurstFrames(of id: String) async throws -> [PhotoInAlbum] {
+        await self.libraryService.getBurstAssets(of: id).map {
+            PhotoInAlbum(id: $0.localIdentifier, createdDate: $0.creationDate,
+                         latitude: $0.location?.coordinate.latitude, longitude: $0.location?.coordinate.longitude,
+                         mediaKind: $0.mediaKind)
+        }
+    }
+
     public func checkPermission() async throws -> PhotoPermission {
         try await self.permissionService.checkPermission()
     }
@@ -55,6 +75,11 @@ public final class DefaultPhotoLibraryRepository: PhotoLibraryRepository {
     public func loadVideoAsset<T>(id: String) async throws -> T? {
         let playerItem = try await self.libraryService.loadPlayerItem(id: id)
         return playerItem as? T
+    }
+
+    public func loadLivePhoto<T>(id: String) async throws -> T? {
+        let livePhoto = try await self.libraryService.loadLivePhoto(id: id)
+        return livePhoto as? T
     }
 
     public func fetchPhotos(before date: Date, page: Int, pageCount: Int) async throws -> PhotoList {
@@ -78,5 +103,9 @@ public final class DefaultPhotoLibraryRepository: PhotoLibraryRepository {
         await self.libraryService.loadImageProgressive(id: id, targetSize: size) { cgImage, isFinal in
             onImage(ImageData(cgImage: cgImage as? T), isFinal)
         }
+    }
+
+    public func preloadAssets(ids: [String]) async {
+        await self.libraryService.preloadAssets(ids: ids)
     }
 }

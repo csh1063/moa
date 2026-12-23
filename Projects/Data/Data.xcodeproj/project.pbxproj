@@ -37,6 +37,7 @@
 		565C1DBED68ECA6870BD0038 /* UserDefaultsService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4D1CCABEC1645F0152B5B6D4 /* UserDefaultsService.swift */; };
 		5885591219481623BDE44981 /* DefaultAnimalClusterRepository.swift in Sources */ = {isa = PBXBuildFile; fileRef = 39B7AF9558C7DA8363302371 /* DefaultAnimalClusterRepository.swift */; };
 		599CC5CF9769EC145EBCCBA9 /* DefaultSettingsRepository.swift in Sources */ = {isa = PBXBuildFile; fileRef = C87D3DC59E24DD0DF2B3F452 /* DefaultSettingsRepository.swift */; };
+		5BA1F95AD64A55DAE1D71914 /* AnimalSpeciesClassifier.swift in Sources */ = {isa = PBXBuildFile; fileRef = 473742676331F063A0860BB9 /* AnimalSpeciesClassifier.swift */; };
 		5EA569B0768E5AD816A9A987 /* CombineMoya.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 742288D39DB3A440246920F5 /* CombineMoya.framework */; };
 		5EB8A1828974A3F453455321 /* PhotoLabelEntity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1E0A1E65D202F027E3B90C53 /* PhotoLabelEntity.swift */; };
 		6142DF9D868EAF2589BF32B6 /* DefaultPermissionRepository.swift in Sources */ = {isa = PBXBuildFile; fileRef = C5BB43C3502E1F2522A1D3BC /* DefaultPermissionRepository.swift */; };
@@ -46,6 +47,7 @@
 		6E426C1732C4F413AC7A8218 /* NetworkExecutor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 76459B21CDAA266908FB15AD /* NetworkExecutor.swift */; };
 		6F110D428C48DDE7B9472154 /* PhotoCategories.json in Resources */ = {isa = PBXBuildFile; fileRef = 6D8A1A11088B68A6F132362E /* PhotoCategories.json */; };
 		6F33010F296BA936918BD397 /* ReplaceWord.json in Resources */ = {isa = PBXBuildFile; fileRef = 7C6F4F8847EEDF2F518DCDFA /* ReplaceWord.json */; };
+		7818F7C867BC50D9F315E5F0 /* FastViTT8F16.mlpackage in Resources */ = {isa = PBXBuildFile; fileRef = 6DC782AF9901BC35BC4AA763 /* FastViTT8F16.mlpackage */; };
 		7BFC8F8D9EB52F550573BFEA /* ClusterEntity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8DDC5E52CD491D7F26A8BAA0 /* ClusterEntity.swift */; };
 		7FB70958E7BF4019A5C80763 /* MoyaLoggingPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7D08035744E740B19598B050 /* MoyaLoggingPlugin.swift */; };
 		859CF157EAE3D69D8D32CAAE /* BaseAPI.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4BC6624C7821755E8B610FA7 /* BaseAPI.swift */; };
@@ -122,6 +124,7 @@
 		39B7AF9558C7DA8363302371 /* DefaultAnimalClusterRepository.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DefaultAnimalClusterRepository.swift; sourceTree = "<group>"; };
 		459DC6E74B0FFED9987F1B4B /* MoaSchema.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MoaSchema.swift; sourceTree = "<group>"; };
 		45B50EA33B6D758ECC5CAE94 /* MoaSchemaMigrationPlan.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MoaSchemaMigrationPlan.swift; sourceTree = "<group>"; };
+		473742676331F063A0860BB9 /* AnimalSpeciesClassifier.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AnimalSpeciesClassifier.swift; sourceTree = "<group>"; };
 		4BC6624C7821755E8B610FA7 /* BaseAPI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BaseAPI.swift; sourceTree = "<group>"; };
 		4C63ADF891990358F76F14D0 /* FirebaseInstallations.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = FirebaseInstallations.framework; sourceTree = BUILT_PRODUCTS_DIR; };
 		4D1CCABEC1645F0152B5B6D4 /* UserDefaultsService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UserDefaultsService.swift; sourceTree = "<group>"; };
@@ -142,6 +145,7 @@
 		6BC36853DE11064796533BD2 /* AnimalEmbeddingService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AnimalEmbeddingService.swift; sourceTree = "<group>"; };
 		6CEAD78CDAA6297333451610 /* AnimalClusterEntity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AnimalClusterEntity.swift; sourceTree = "<group>"; };
 		6D8A1A11088B68A6F132362E /* PhotoCategories.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = PhotoCategories.json; sourceTree = "<group>"; };
+		6DC782AF9901BC35BC4AA763 /* FastViTT8F16.mlpackage */ = {isa = PBXFileReference; path = FastViTT8F16.mlpackage; sourceTree = "<group>"; };
 		742288D39DB3A440246920F5 /* CombineMoya.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = CombineMoya.framework; sourceTree = BUILT_PRODUCTS_DIR; };
 		74C0ACB764FFF7C6658FB239 /* DefaultTravelDetectionRepository.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DefaultTravelDetectionRepository.swift; sourceTree = "<group>"; };
 		74F1C7C65D58641DC3861826 /* ClusteringEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClusteringEngine.swift; sourceTree = "<group>"; };
@@ -347,6 +351,7 @@
 			children = (
 				FCB794BCBB1B82FF5F9C0096 /* AnimalClusterService.swift */,
 				6BC36853DE11064796533BD2 /* AnimalEmbeddingService.swift */,
+				473742676331F063A0860BB9 /* AnimalSpeciesClassifier.swift */,
 				74F1C7C65D58641DC3861826 /* ClusteringEngine.swift */,
 				6B5878ED03189279E50B0AC1 /* FaceClusterService.swift */,
 				D3A9CB6FBE22EC2BCAA1BE04 /* FaceEmbeddingService.swift */,
@@ -392,6 +397,7 @@
 			children = (
 				297DF278511C5FA77DE08170 /* AdaFace_IR50.mlpackage */,
 				B72A861798C283909EC6A7F0 /* AnimalReID_DINOv2.mlpackage */,
+				6DC782AF9901BC35BC4AA763 /* FastViTT8F16.mlpackage */,
 			);
 			path = Models;
 			sourceTree = "<group>";
@@ -474,6 +480,7 @@
 			files = (
 				DC028A0B405309ABDA34D54E /* AdaFace_IR50.mlpackage in Resources */,
 				1D96AC70BA6C2093CB02C710 /* AnimalReID_DINOv2.mlpackage in Resources */,
+				7818F7C867BC50D9F315E5F0 /* FastViTT8F16.mlpackage in Resources */,
 				6F110D428C48DDE7B9472154 /* PhotoCategories.json in Resources */,
 				A3E338663B897C4F2817FAE9 /* PhotoCategoriesRule.json in Resources */,
 				E8539FAB053E0536F6C791C9 /* RemoveKeywords.json in Resources */,
@@ -532,6 +539,7 @@
 				624A8672322CB6244B15B398 /* RepositoryFactory.swift in Sources */,
 				0C1859700CD4ED6A601F413E /* AnimalClusterService.swift in Sources */,
 				DC858020FCA5B09C0358CBE0 /* AnimalEmbeddingService.swift in Sources */,
+				5BA1F95AD64A55DAE1D71914 /* AnimalSpeciesClassifier.swift in Sources */,
 				320013F9F72DEA3296B89DFA /* ClusteringEngine.swift in Sources */,
 				A552074A128ED62C06929541 /* FaceClusterService.swift in Sources */,
 				F91C00E001945080C3CA6F31 /* FaceEmbeddingService.swift in Sources */,

@@ -36,6 +36,5 @@ public class LabelsCoordinator: BaseCoordinator {
 
     private func pop() {
         navigationController.popViewController(animated: true)
-        self.remove(coordinator: self)
     }
 }

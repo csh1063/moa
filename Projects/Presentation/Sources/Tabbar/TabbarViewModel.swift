@@ -64,7 +64,7 @@ public final class TabbarViewModel: BaseViewModel {
     enum Input {
         case analysis
         case reAutoAlbum
-        /// 자주가는 동네를 바꾼 뒤 여행 앨범 전체를 다시 만든다
+        /// 일상 속 동네를 바꾼 뒤 여행 앨범 전체를 다시 만든다
         case rebuildTravelAlbums
         case clear
         case permission
@@ -291,25 +291,25 @@ public final class TabbarViewModel: BaseViewModel {
                             debugLog("⏱️ [재생성] 종료: \(finishedAt) — 총 \(String(format: "%.1f", elapsedMinutes))분 소요")
                         }
                     },
-                    AlertButtonConfig(title: String(localized: "날짜 앨범", bundle: .module), style: .default) { [weak self] in
+                    AlertButtonConfig(title: String(localized: "타임라인 앨범", bundle: .module), style: .default) { [weak self] in
                         Task {
                             guard let self else {return}
                             await self.createDateAutoAlbum()
                         }
                     },
-                    AlertButtonConfig(title: String(localized: "주소 앨범", bundle: .module), style: .default) { [weak self] in
+                    AlertButtonConfig(title: String(localized: "장소 앨범", bundle: .module), style: .default) { [weak self] in
                         Task {
                             guard let self else {return}
                             await self.createLocationAutoAlbum()
                         }
                     },
-                    AlertButtonConfig(title: String(localized: "카테고리 앨범", bundle: .module), style: .default) { [weak self] in
+                    AlertButtonConfig(title: String(localized: "컬렉션 앨범", bundle: .module), style: .default) { [weak self] in
                         Task {
                             guard let self else {return}
                             await self.createCategoryAutoAlbum()
                         }
                     },
-                    AlertButtonConfig(title: String(localized: "얼굴/동물 앨범", bundle: .module), style: .default) { [weak self] in
+                    AlertButtonConfig(title: String(localized: "얼굴 앨범", bundle: .module), style: .default) { [weak self] in
                         Task {
                             guard let self else {return}
                             await self.createFaceAnimalAutoAlbum()
@@ -416,8 +416,8 @@ public final class TabbarViewModel: BaseViewModel {
                         let stepStartedAt = Date()
                         debugLog("⏱️ [분석] 날짜 앨범 생성 시작 — 누적 \(String(format: "%.1f", Date().timeIntervalSince(startedAt)))초")
                         try? await self.autoAlbumUseCase.createDateAlbumsEarly()
-                        // 영상은 라벨/좌표가 필요 없어 날짜 앨범과 같이 처리
-                        try? await self.autoAlbumUseCase.createVideoAlbumEarly()
+                        // 영상·라이브·연사는 라벨/좌표가 필요 없어 날짜 앨범과 같이 처리
+                        try? await self.autoAlbumUseCase.createMediaAlbumsEarly()
                         await MainActor.run {
                             self.dateProgress = 1
                             self.recomputePhotoProgress()
@@ -663,8 +663,9 @@ public final class TabbarViewModel: BaseViewModel {
         }
     }
 
+    // 메인 화면 "컬렉션" 섹션에 영상·라이브·연사도 같이 보여서 재생성도 하나로 묶는다
     private func createCategoryAutoAlbum() async {
-        await regenerateSingleAlbum(deleting: ["category"]) { onProgress in
+        await regenerateSingleAlbum(deleting: ["category"] + Album.mediaFromValues) { onProgress in
             try await self.autoAlbumUseCase.createCategoryAlbums(onProgress: onProgress)
         }
     }
