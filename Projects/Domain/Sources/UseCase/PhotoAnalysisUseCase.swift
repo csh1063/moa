@@ -198,11 +198,14 @@ public final class DefaultPhotoAnalysisUseCase: PhotoAnalysisUseCase {
                         debugLog("⏱️ [주소] 위치 미분석 \(unanalyzedPhotos.count)장 중 한국 \(koreaPhotos.count)장 / 해외 \(etcPhotos.count)장 요청")
                         let koreaStartedAt = Date()
                         let koreaAddress: [String: PhotoLocation]
+                        let koreaRequestFailed: Bool
                         do {
                             koreaAddress = try await self.geoRepository.locationToaddress(koreaPhotos)
+                            koreaRequestFailed = false
                         } catch {
-                            debugLog("⚠️ 한국 주소 조회 실패, 무시하고 계속 진행: \(error)")
+                            debugLog("⚠️ 한국 주소 조회 실패 — 한국 사진은 저장 안 하고 다음 분석 때 다시 시도: \(error)")
                             koreaAddress = [:]
+                            koreaRequestFailed = true
                         }
                         debugLog("⏱️ [주소] 한국 주소 \(koreaAddress.count)/\(koreaPhotos.count)장 받음 — \(String(format: "%.1f", Date().timeIntervalSince(koreaStartedAt)))초")
 
@@ -225,7 +228,8 @@ public final class DefaultPhotoAnalysisUseCase: PhotoAnalysisUseCase {
                                     )
                                 )
 
-                            } else {
+                            } else if !koreaRequestFailed {
+                                // 한국 API가 답은 했는데 주소가 없는 사진(경계 근처 등)만 해외 조회로 넘긴다 — 요청 자체가 실패한 사진을 넘기면 "한국/한국"으로 저장돼 다시 시도되지 않는다
                                 etcPhotos.append(koreaPhoto)
                             }
                         }

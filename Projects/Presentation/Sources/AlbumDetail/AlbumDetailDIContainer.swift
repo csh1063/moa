@@ -20,10 +20,10 @@ public final class AlbumDetailDIContainer {
     private let photoDataRepository: PhotoDataRepository
     private let travelRepository: TravelDetectionRepository
 
-    private let album: Album
+    private let source: AlbumDetailSource
     private let isSelectMode: Bool
 
-    public init(album: Album,
+    public init(source: AlbumDetailSource,
                 photoLibraryRepository: PhotoLibraryRepository,
                 albumDataRepository: AlbumDataRepository,
                 labelRepository: PhotoLabelDataRepository,
@@ -32,7 +32,7 @@ public final class AlbumDetailDIContainer {
                 photoDataRepository: PhotoDataRepository,
                 travelRepository: TravelDetectionRepository,
                 isSelectMode: Bool) {
-        self.album = album
+        self.source = source
         self.photoLibraryRepository = photoLibraryRepository
         self.albumDataRepository = albumDataRepository
         self.labelRepository = labelRepository
@@ -49,7 +49,7 @@ public final class AlbumDetailDIContainer {
             repository: photoLibraryRepository
         )
 
-        return AlbumDetailViewModel(source: .album(album),
+        return AlbumDetailViewModel(source: source,
                                     imageUseCase: imageUseCase,
                                     detailUseCase: makeAlbumDetailUseCase(),
                                     startInSelectionMode: isSelectMode)

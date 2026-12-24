@@ -23,7 +23,7 @@ public class DefaultPhotoCheckUseCase: PhotoCheckUseCase {
         self.photoDataRepository = photoDataRepository
     }
 
-    /// 사진첩에서 지워진 사진을 DB에서도 지운다 — DB id를 페이지로 읽어 사진첩에 없는 것만 모아 한 번에 삭제
+    /// 사진첩에서 지워진 사진을 DB에서도 지운다 — DB id(칸 하나만)를 한 번에 읽어 사진첩에 없는 것만 모아 한 번에 삭제
     public func checkDeletedPhoto() async throws -> AsyncThrowingStream<ProgressState, Error> {
         AsyncThrowingStream { continuation in
             Task {
@@ -37,29 +37,21 @@ public class DefaultPhotoCheckUseCase: PhotoCheckUseCase {
                         return
                     }
 
-                    let libraryIds = Set(try await photoLibraryRepository.fetchPhotoIds())
-                    let countPerPage = 1000
-                    let maxPage = Double(photoCount) / Double(countPerPage)
-
-                    var page = 0
-                    var deletedPhoto: [String] = []
-                    while true {
-                        let savedPhotos = try photoDataRepository.fetchIds(page: page, pageSize: countPerPage)
-                        debugLog("savedPhotos page: \(page) count: \(savedPhotos.count)")
-                        if savedPhotos.isEmpty { break }
-
-                        deletedPhoto.append(contentsOf: savedPhotos.filter { !libraryIds.contains($0) })
-
-                        page += 1
-
-                        let ratio = Double(page) / maxPage * 0.8
-                        continuation.yield(.progress(ratio))
+                    var stepStartedAt = Date()
+                    func lap() -> String {
+                        defer { stepStartedAt = Date() }
+                        return String(format: "%.2f", Date().timeIntervalSince(stepStartedAt))
                     }
+                    let libraryIds = Set(try await photoLibraryRepository.fetchPhotoIds())
+                    let libraryTime = lap()
+                    continuation.yield(.progress(0.4))
 
-                    debugLog("deletedPhoto \(deletedPhoto.count)")
+                    let deletedPhoto = try photoDataRepository.fetchIds().filter { !libraryIds.contains($0) }
+                    let dbTime = lap()
+                    continuation.yield(.progress(0.8))
 
-                    continuation.yield(.progress(0.9))
                     try photoDataRepository.deleteBatch(identifiers: deletedPhoto)
+                    debugLog("🗑️ [지운 사진 정리] \(deletedPhoto.count)장 — 사진첩 목록 \(libraryTime)초 / DB id \(dbTime)초 / 삭제 \(lap())초")
                     continuation.yield(.progress(1.0))
                     continuation.yield(.completed)
                     continuation.finish()

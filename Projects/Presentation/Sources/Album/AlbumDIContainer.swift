@@ -37,7 +37,7 @@ public final class AlbumDIContainer {
 
     func makeDetailDIContainer(album: Album, isSelectMode: Bool) -> AlbumDetailDIContainer {
         AlbumDetailDIContainer(
-            album: album,
+            source: .album(album),
             photoLibraryRepository: appDIContainer.photoLibraryRepository,
             albumDataRepository: appDIContainer.albumDataRepository,
             labelRepository: appDIContainer.photoLabelDataRepository,

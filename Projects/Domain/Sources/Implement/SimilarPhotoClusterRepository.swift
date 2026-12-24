@@ -7,13 +7,11 @@
 //
 
 public protocol SimilarPhotoClusterRepository {
-    func clusterAndSaveAlbums(photos: [Photo], existingAlbums: [Album], onProgress: @escaping @Sendable (Double) -> Void) async throws
-
-    /// 새 사진의 시간 윈도우 안 사진만 비교해서 기존 앨범에 더하거나 새로 만든다(기존 앨범은 안 지움)
-    /// - allPhotos: 시간 윈도우 이웃을 찾을 전체 사진(id+createdAt이면 충분)
+    /// 새 사진의 시간 윈도우 안 사진만 비교해서 기존 앨범에 더하거나 새로 만든다(기존 앨범은 안 지우고, 두 앨범이 이어지면 합침)
+    /// 재생성도 앨범을 지운 뒤 전체 사진을 새 사진으로 넘겨 같은 함수를 쓴다
+    /// 윈도우 안 이웃 사진은 저장소가 직접 그 구간만 읽는다
     func clusterNewPhotos(
         newPhotos: [Photo],
-        allPhotos: [Photo],
         onProgress: @escaping @Sendable (Double) -> Void
     ) async throws
 }

@@ -27,41 +27,40 @@ public final class DefaultAlbumDataRepository: AlbumDataRepository {
     }
 
     public func saveAlbum(album: Album, returnExist: Bool = false) throws -> Album? {
-
-        let context = ModelContext(container)
-
-        let name = album.name
-        let from = album.from
-        let fetchDescriptor = FetchDescriptor<AlbumEntity>(
-            predicate: #Predicate { $0.name == name && $0.from == from }
-        )
-
-        let existing = try context.fetch(fetchDescriptor)
-        guard existing.isEmpty else { return returnExist ? existing.first?.toDomain():nil }
-
-        let entity = AlbumEntity(
-            id: album.id,
-            name: album.name,
-            displayName: album.displayName,
-            startDate: album.startDate,
-            endDate: album.endDate,
-            isAuto: album.isAuto,
-            coverPhotoIdentifier: album.coverPhotoIdentifier,
-            from: album.from
-        )
-        context.insert(entity)
-
-        album.keywords.forEach {
-            let keywordEntity = AlbumKeywordEntity(
-                keyword: $0,
-                weight: 1.0,
-                album: entity
+        return try ModelWriter.write(container) { context in
+            let name = album.name
+            let from = album.from
+            let fetchDescriptor = FetchDescriptor<AlbumEntity>(
+                predicate: #Predicate { $0.name == name && $0.from == from }
             )
-            context.insert(keywordEntity)
-        }
 
-        try context.save()
-        return album
+            let existing = try context.fetch(fetchDescriptor)
+            guard existing.isEmpty else { return returnExist ? existing.first?.toDomain():nil }
+
+            let entity = AlbumEntity(
+                id: album.id,
+                name: album.name,
+                displayName: album.displayName,
+                startDate: album.startDate,
+                endDate: album.endDate,
+                isAuto: album.isAuto,
+                coverPhotoIdentifier: album.coverPhotoIdentifier,
+                from: album.from
+            )
+            context.insert(entity)
+
+            album.keywords.forEach {
+                let keywordEntity = AlbumKeywordEntity(
+                    keyword: $0,
+                    weight: 1.0,
+                    album: entity
+                )
+                context.insert(keywordEntity)
+            }
+
+            try context.save()
+            return album
+        }
     }
 
     public func fetchAll() throws -> [Album] {
@@ -243,187 +242,174 @@ public final class DefaultAlbumDataRepository: AlbumDataRepository {
     }
 
     public func updateAlbum(album: Album) throws {
+        try ModelWriter.write(container) { context in
+            let id = album.id
+            let fetchDescriptor = FetchDescriptor<AlbumEntity>(
+                predicate: #Predicate { $0.id == id }
+            )
 
-        let context = ModelContext(container)
+            guard let entity = try context.fetch(fetchDescriptor).first else {
+                throw AlbumRepositoryError.albumNotFound
+            }
 
-        let id = album.id
-        let fetchDescriptor = FetchDescriptor<AlbumEntity>(
-            predicate: #Predicate { $0.id == id }
-        )
+            entity.name = album.name
+            entity.displayName = album.displayName
+            // 직접 고른 대표 사진은 자동 갱신으로 덮지 않는다
+            if !entity.coverPhotoManuallySet {
+                entity.coverPhotoIdentifier = album.coverPhotoIdentifier
+            }
+            entity.photoCount = album.photoCount
 
-        guard let entity = try context.fetch(fetchDescriptor).first else {
-            throw AlbumRepositoryError.albumNotFound
+            try context.save()
         }
-
-        entity.name = album.name
-        entity.displayName = album.displayName
-        // 직접 고른 대표 사진은 자동 갱신으로 덮지 않는다
-        if !entity.coverPhotoManuallySet {
-            entity.coverPhotoIdentifier = album.coverPhotoIdentifier
-        }
-        entity.photoCount = album.photoCount
-
-        try context.save()
     }
 
     public func updateAlbumName(new name: String, id: UUID) throws {
+        try ModelWriter.write(container) { context in
+            let fetchDescriptor = FetchDescriptor<AlbumEntity>(
+                predicate: #Predicate { $0.id == id }
+            )
 
-        let context = ModelContext(container)
+            guard let entity = try context.fetch(fetchDescriptor).first else {
+                throw AlbumRepositoryError.albumNotFound
+            }
 
-        let fetchDescriptor = FetchDescriptor<AlbumEntity>(
-            predicate: #Predicate { $0.id == id }
-        )
+            entity.displayName = name
+            entity.isRenamed = true
 
-        guard let entity = try context.fetch(fetchDescriptor).first else {
-            throw AlbumRepositoryError.albumNotFound
+            try context.save()
         }
-
-        entity.displayName = name
-        entity.isRenamed = true
-
-        try context.save()
 
         try self.syncAlbums()
     }
 
     public func updateCoverPhoto(id: UUID, identifier: String) throws {
+        try ModelWriter.write(container) { context in
+            let fetchDescriptor = FetchDescriptor<AlbumEntity>(
+                predicate: #Predicate { $0.id == id }
+            )
 
-        let context = ModelContext(container)
+            guard let entity = try context.fetch(fetchDescriptor).first else {
+                throw AlbumRepositoryError.albumNotFound
+            }
 
-        let fetchDescriptor = FetchDescriptor<AlbumEntity>(
-            predicate: #Predicate { $0.id == id }
-        )
+            // 영상은 대표 사진으로 고를 수 없다 — UI에서도 막지만 데이터 레이어에서도 한 번 더 확인
+            let photoDescriptor = FetchDescriptor<PhotoEntity>(
+                predicate: #Predicate { $0.localIdentifier == identifier }
+            )
+            if let photo = try context.fetch(photoDescriptor).first, photo.isVideo {
+                throw AlbumRepositoryError.coverPhotoCannotBeVideo
+            }
 
-        guard let entity = try context.fetch(fetchDescriptor).first else {
-            throw AlbumRepositoryError.albumNotFound
+            entity.coverPhotoIdentifier = identifier
+            entity.coverPhotoManuallySet = true
+
+            try context.save()
         }
-
-        // 영상은 대표 사진으로 고를 수 없다 — UI에서도 막지만 데이터 레이어에서도 한 번 더 확인
-        let photoDescriptor = FetchDescriptor<PhotoEntity>(
-            predicate: #Predicate { $0.localIdentifier == identifier }
-        )
-        if let photo = try context.fetch(photoDescriptor).first, photo.isVideo {
-            throw AlbumRepositoryError.coverPhotoCannotBeVideo
-        }
-
-        entity.coverPhotoIdentifier = identifier
-        entity.coverPhotoManuallySet = true
-
-        try context.save()
 
         try self.syncAlbums()
     }
 
     public func delete(id: UUID) throws {
+        try ModelWriter.write(container) { context in
+            let fetchDescriptor = FetchDescriptor<AlbumEntity>(
+                predicate: #Predicate { $0.id == id }
+            )
 
-        let context = ModelContext(container)
+            guard let entity = try context.fetch(fetchDescriptor).first else {
+                throw AlbumRepositoryError.albumNotFound
+            }
 
-        let fetchDescriptor = FetchDescriptor<AlbumEntity>(
-            predicate: #Predicate { $0.id == id }
-        )
-
-        guard let entity = try context.fetch(fetchDescriptor).first else {
-            throw AlbumRepositoryError.albumNotFound
+            context.delete(entity)
+            try context.save()
         }
-
-        context.delete(entity)
-        try context.save()
 
         try self.syncAlbums()
     }
 
     public func addPhotos(albumId: UUID, photoIdentifiers: [String]) throws {
+        try ModelWriter.write(container) { context in
+            let albumDescriptor = FetchDescriptor<AlbumEntity>(
+                predicate: #Predicate { $0.id == albumId }
+            )
+            guard let album = try context.fetch(albumDescriptor).first else {
+                throw AlbumRepositoryError.albumNotFound
+            }
 
-        let context = ModelContext(container)
+            let ids = photoIdentifiers
+            var photoDescriptor = FetchDescriptor<PhotoEntity>(
+                predicate: #Predicate { ids.contains($0.localIdentifier) }
+            )
+            // 사진마다 소속 앨범을 따로 조회하지 않게 한 번에 같이 읽는다
+            photoDescriptor.relationshipKeyPathsForPrefetching = [\.albums]
+            let fetchedPhotos = try context.fetch(photoDescriptor)
 
-        let albumDescriptor = FetchDescriptor<AlbumEntity>(
-            predicate: #Predicate { $0.id == albumId }
-        )
-        guard let album = try context.fetch(albumDescriptor).first else {
-            throw AlbumRepositoryError.albumNotFound
+            // 중복 확인은 넣을 사진 쪽 소속으로 한다 — album.photos 전체를 id로 바꿔 비교하지 않는다
+            let uniqueNewPhotos = fetchedPhotos.filter { photo in !photo.albums.contains { $0.id == albumId } }
+
+            guard !uniqueNewPhotos.isEmpty else { return }
+
+            // 연결은 앨범 쪽에서 한 번에 — 사진마다 photo.albums에 붙이면 매번 album.photos 반대편 배열을 다시 써서 장수의 제곱으로 느려진다(6,278장 158초)
+            album.photos.append(contentsOf: uniqueNewPhotos)
+            album.photoCount += uniqueNewPhotos.count
+
+            let newDates = uniqueNewPhotos.map { $0.createdAt }
+            if let newMinDate = newDates.min(), let newMaxDate = newDates.max() {
+                album.startDate = min(album.startDate ?? newMinDate, newMinDate)
+                album.endDate = max(album.endDate ?? newMaxDate, newMaxDate)
+            }
+
+            album.refreshCoverAfterAdding(uniqueNewPhotos, currentCover: try album.coverPhotoInAlbum(context: context))
+
+            try context.save()
         }
-
-        let ids = photoIdentifiers
-        let photoDescriptor = FetchDescriptor<PhotoEntity>(
-            predicate: #Predicate { ids.contains($0.localIdentifier) }
-        )
-
-        let fetchedPhotos = try context.fetch(photoDescriptor)
-
-        // 아래 append가 어차피 album.photos를 불러오니 그걸로 한 번에 거른다 — 사진마다 photo.albums를 조회하면 사진 수만큼 쿼리가 나간다
-        let existingIds = Set(album.photos.map(\.localIdentifier))
-        let uniqueNewPhotos = fetchedPhotos.filter { !existingIds.contains($0.localIdentifier) }
-
-        guard !uniqueNewPhotos.isEmpty else { return }
-
-        album.photos.append(contentsOf: uniqueNewPhotos)
-        album.photoCount = album.photos.count
-
-        let newDates = uniqueNewPhotos.map { $0.createdAt }
-        if let newMinDate = newDates.min(), let newMaxDate = newDates.max() {
-            album.startDate = min(album.startDate ?? newMinDate, newMinDate)
-            album.endDate = max(album.endDate ?? newMaxDate, newMaxDate)
-        }
-
-//        let allPhotos = album.photos.sorted {$0.createdAt < $1.createdAt}
-//        album.startDate = allPhotos.first?.createdAt ?? Date()
-//        album.endDate = allPhotos.last?.createdAt ?? Date()
-//        
-//        album.coverPhotoIdentifier = album.photos.sorted {
-//            $0.createdAt > $1.createdAt
-//        }.first?.localIdentifier
-
-        album.refreshCover()
-
-        try context.save()
     }
 
     public func deletePhotos(albumId: UUID, photoIdentifiers: [String]) throws {
-        let context = ModelContext(container)
+        try ModelWriter.write(container) { context in
+            let descriptor = FetchDescriptor<AlbumEntity>(
+                predicate: #Predicate { $0.id == albumId }
+            )
+            guard let album = try context.fetch(descriptor).first else { return }
 
-        let descriptor = FetchDescriptor<AlbumEntity>(
-            predicate: #Predicate { $0.id == albumId }
-        )
-        guard let album = try context.fetch(descriptor).first else { return }
+            // 이 앨범과의 연결만 끊는다 — PhotoEntity 자체를 지우면 다른 앨범/라벨/임베딩까지 같이 사라진다
+            let ids = Set(photoIdentifiers)
+            album.photos.removeAll { ids.contains($0.localIdentifier) }
+            album.photoCount = album.photos.count
+            // 사용자가 직접 뺀 것 — 여행 앨범 증분 갱신이 이 앨범을 지우고 다시 만들어 사진을 되살리지 않게 표시
+            album.isEdited = true
 
-        // 이 앨범과의 연결만 끊는다 — PhotoEntity 자체를 지우면 다른 앨범/라벨/임베딩까지 같이 사라진다
-        let ids = Set(photoIdentifiers)
-        album.photos.removeAll { ids.contains($0.localIdentifier) }
-        album.photoCount = album.photos.count
-        // 사용자가 직접 뺀 것 — 여행 앨범 증분 갱신이 이 앨범을 지우고 다시 만들어 사진을 되살리지 않게 표시
-        album.isEdited = true
+            album.repairCoverIfMissing()
 
-        album.repairCoverIfMissing()
-
-        try context.save()
+            try context.save()
+        }
     }
 
     public func deleteAutoAlbums(by from: String, onProgress: (Double) -> Void) throws {
+        try ModelWriter.write(container) { context in
+            let albumDescriptor: FetchDescriptor<AlbumEntity>
+            if from == "all" {
+                albumDescriptor = FetchDescriptor<AlbumEntity>(
+                    predicate: #Predicate { $0.isAuto == true }
+                )
+            } else {
+                albumDescriptor = FetchDescriptor<AlbumEntity>(
+                    predicate: #Predicate { $0.isAuto == true && $0.from == from }
+                )
+            }
 
-        let context = ModelContext(container)
+            let autoAlbums = try context.fetch(albumDescriptor)
+            onProgress(0.1)
 
-        let albumDescriptor: FetchDescriptor<AlbumEntity>
-        if from == "all" {
-            albumDescriptor = FetchDescriptor<AlbumEntity>(
-                predicate: #Predicate { $0.isAuto == true }
-            )
-        } else {
-            albumDescriptor = FetchDescriptor<AlbumEntity>(
-                predicate: #Predicate { $0.isAuto == true && $0.from == from }
-            )
+            // 진행률: 조회 10% / 앨범별 정리 80% / 저장 10%
+            for (index, album) in autoAlbums.enumerated() {
+                album.photos.removeAll()
+                context.delete(album)
+                onProgress(0.1 + 0.8 * Double(index + 1) / Double(autoAlbums.count))
+            }
+            try context.save()
+            onProgress(1.0)
         }
-
-        let autoAlbums = try context.fetch(albumDescriptor)
-        onProgress(0.1)
-
-        // 진행률: 조회 10% / 앨범별 정리 80% / 저장 10%
-        for (index, album) in autoAlbums.enumerated() {
-            album.photos.removeAll()
-            context.delete(album)
-            onProgress(0.1 + 0.8 * Double(index + 1) / Double(autoAlbums.count))
-        }
-        try context.save()
-        onProgress(1.0)
     }
 
     public func syncAlbums() throws {
@@ -432,13 +418,13 @@ public final class DefaultAlbumDataRepository: AlbumDataRepository {
     }
 
     public func updateLinkedFaceAlbums(albumId: UUID, faceAlbumIds: [UUID]) throws {
-        let context = ModelContext(container)
+        try ModelWriter.write(container) { context in
+            let descriptor = FetchDescriptor<AlbumEntity>(predicate: #Predicate { $0.id == albumId })
+            guard let entity = try context.fetch(descriptor).first else { return }
 
-        let descriptor = FetchDescriptor<AlbumEntity>(predicate: #Predicate { $0.id == albumId })
-        guard let entity = try context.fetch(descriptor).first else { return }
-
-        entity.linkedFaceAlbumIds = faceAlbumIds
-        try context.save()
+            entity.linkedFaceAlbumIds = faceAlbumIds
+            try context.save()
+        }
     }
 
     public func fetchLinkedFaceAlbums(albumId: UUID) throws -> [Album] {
@@ -457,13 +443,13 @@ public final class DefaultAlbumDataRepository: AlbumDataRepository {
     }
 
     public func updateLinkedAnimalAlbums(albumId: UUID, animalAlbumIds: [UUID]) throws {
-        let context = ModelContext(container)
+        try ModelWriter.write(container) { context in
+            let descriptor = FetchDescriptor<AlbumEntity>(predicate: #Predicate { $0.id == albumId })
+            guard let entity = try context.fetch(descriptor).first else { return }
 
-        let descriptor = FetchDescriptor<AlbumEntity>(predicate: #Predicate { $0.id == albumId })
-        guard let entity = try context.fetch(descriptor).first else { return }
-
-        entity.linkedAnimalAlbumIds = animalAlbumIds
-        try context.save()
+            entity.linkedAnimalAlbumIds = animalAlbumIds
+            try context.save()
+        }
     }
 
     public func fetchLinkedAnimalAlbums(albumId: UUID) throws -> [Album] {
@@ -522,75 +508,78 @@ public final class DefaultAlbumDataRepository: AlbumDataRepository {
         linkedFaceAlbumIds: [UUID],
         linkedAnimalAlbumIds: [UUID]
     ) throws {
-        let context = ModelContext(container)
+        try ModelWriter.write(container) { context in
+            let albums = try context.fetch(FetchDescriptor<AlbumEntity>())
+            guard let source = albums.first(where: { $0.id == sourceId }),
+                  let target = albums.first(where: { $0.id == targetId }) else { return }
 
-        let albums = try context.fetch(FetchDescriptor<AlbumEntity>())
-        guard let source = albums.first(where: { $0.id == sourceId }),
-              let target = albums.first(where: { $0.id == targetId }) else { return }
+            let photoDescriptor = FetchDescriptor<PhotoEntity>(
+                predicate: #Predicate { photoIdentifiers.contains($0.localIdentifier) }
+            )
+            let photos = try context.fetch(photoDescriptor)
 
-        let photoDescriptor = FetchDescriptor<PhotoEntity>(
-            predicate: #Predicate { photoIdentifiers.contains($0.localIdentifier) }
-        )
-        let photos = try context.fetch(photoDescriptor)
+            source.photos = photos
+            source.photoCount = photos.count
+            source.startDate = startDate
+            source.endDate = endDate
+            source.displayName = displayName
+            source.isEdited = true
+            source.linkedFaceAlbumIds = linkedFaceAlbumIds
+            source.linkedAnimalAlbumIds = linkedAnimalAlbumIds
+            // 기준 앨범(source)의 대표사진을 유지 — 합쳐진 사진에 없을 때만 다시 고른다
+            source.repairCoverIfMissing()
 
-        source.photos = photos
-        source.photoCount = photos.count
-        source.startDate = startDate
-        source.endDate = endDate
-        source.displayName = displayName
-        source.isEdited = true
-        source.linkedFaceAlbumIds = linkedFaceAlbumIds
-        source.linkedAnimalAlbumIds = linkedAnimalAlbumIds
-        // 기준 앨범(source)의 대표사진을 유지 — 합쳐진 사진에 없을 때만 다시 고른다
-        source.repairCoverIfMissing()
-
-        context.delete(target)
-        try context.save()
+            context.delete(target)
+            try context.save()
+        }
     }
 
     public func deleteAll(onProgress: (Double) -> Void) throws {
-        convertToAutoVacuumIfNeeded()
+        try ModelWriter.exclusive {
+            convertToAutoVacuumIfNeeded()
 
-        let context = ModelContext(container)
+            let context = ModelContext(container)
 
-        let albums = try context.fetch(FetchDescriptor<AlbumEntity>())
+            let albums = try context.fetch(FetchDescriptor<AlbumEntity>())
 
-        // 단계마다 진행률을 올리고, 나눠 지우는 단계는 묶음마다 그 단계 안에서도 올린다(라벨 14만 개 단계가 멈춘 것처럼 보이지 않게)
-        let steps: [(_ onStepProgress: (Double) -> Void) throws -> Void] = [
-            { _ in
-                albums.forEach { $0.photos.removeAll() }
-                try context.save()
-            },
-            // cascade로 같이 지워지기 전에 자식부터 지워서 삭제 개수가 로그에 맞게 찍히게 한다
-            { try self.deleteAllLogged(AlbumKeywordEntity.self, context: context, onProgress: $0) },
-            { try self.deleteAllLogged(ClusterEntity.self, context: context, onProgress: $0) },
-            { try self.deleteAllLogged(AnimalClusterEntity.self, context: context, onProgress: $0) },
-            { _ in
-                debugLog("🗑️ AlbumEntity 삭제: \(albums.count)개")
-                albums.forEach { context.delete($0) }
-                try context.save()
-            },
-            // cascade로 같이 지워지기 전에 자식부터 지운다
-            { try self.deleteAllLogged(PhotoLabelEntity.self, context: context, onProgress: $0) },
-            { try self.deleteAllLogged(FaceEmbeddingEntity.self, context: context, onProgress: $0) },
-            { try self.deleteAllLogged(AnimalEmbeddingEntity.self, context: context, onProgress: $0) },
-            { try self.deleteAllLogged(PhotoEntity.self, context: context, onProgress: $0) },
-            { try self.deleteAllLogged(ClusterBlacklistEntity.self, context: context, onProgress: $0) },
-            { try self.deleteAllLogged(AnimalClusterBlacklistEntity.self, context: context, onProgress: $0) },
-            // 직접 추가한 "자주가는 동네"는 사용자 설정이라 초기화해도 남긴다 — 자동 측정분만 지운다
-            { _ in
-                try context.delete(model: HomeZoneEntity.self, where: #Predicate { $0.isManual == false })
-                try context.save()
-            },
-            { _ in
-                try self.syncAlbums()
-                self.incrementalVacuum()
+            // 단계마다 진행률을 올리고, 나눠 지우는 단계는 묶음마다 그 단계 안에서도 올린다(라벨 14만 개 단계가 멈춘 것처럼 보이지 않게)
+            let steps: [(_ onStepProgress: (Double) -> Void) throws -> Void] = [
+                { _ in
+                    albums.forEach { $0.photos.removeAll() }
+                    try context.save()
+                },
+                // cascade로 같이 지워지기 전에 자식부터 지워서 삭제 개수가 로그에 맞게 찍히게 한다
+                { try self.deleteAllLogged(AlbumKeywordEntity.self, context: context, onProgress: $0) },
+                { try self.deleteAllLogged(ClusterEntity.self, context: context, onProgress: $0) },
+                { try self.deleteAllLogged(AnimalClusterEntity.self, context: context, onProgress: $0) },
+                { _ in
+                    debugLog("🗑️ AlbumEntity 삭제: \(albums.count)개")
+                    albums.forEach { context.delete($0) }
+                    try context.save()
+                },
+                // cascade로 같이 지워지기 전에 자식부터 지운다
+                { try self.deleteAllLogged(PhotoLabelEntity.self, context: context, onProgress: $0) },
+                { try self.deleteAllLogged(FaceEmbeddingEntity.self, context: context, onProgress: $0) },
+                { try self.deleteAllLogged(AnimalEmbeddingEntity.self, context: context, onProgress: $0) },
+                { try self.deleteAllLogged(PhotoEntity.self, context: context, onProgress: $0) },
+                { try self.deleteAllLogged(ClusterBlacklistEntity.self, context: context, onProgress: $0) },
+                { try self.deleteAllLogged(AnimalClusterBlacklistEntity.self, context: context, onProgress: $0) },
+                // 직접 추가한 "자주가는 동네"는 사용자 설정이라 초기화해도 남긴다 — 자동 측정분만 지운다
+                { _ in
+                    try context.delete(model: HomeZoneEntity.self, where: #Predicate { $0.isManual == false })
+                    try context.save()
+                },
+                { _ in
+                    try self.syncAlbums()
+                    self.incrementalVacuum()
+                }
+            ]
+
+            for (index, step) in steps.enumerated() {
+                try step { fraction in onProgress((Double(index) + fraction) / Double(steps.count)) }
+                onProgress(Double(index + 1) / Double(steps.count))
             }
-        ]
 
-        for (index, step) in steps.enumerated() {
-            try step { fraction in onProgress((Double(index) + fraction) / Double(steps.count)) }
-            onProgress(Double(index + 1) / Double(steps.count))
         }
     }
 
@@ -650,13 +639,16 @@ public final class DefaultAlbumDataRepository: AlbumDataRepository {
     private static let historyRetentionInterval: TimeInterval = 7 * 24 * 60 * 60
 
     public func pruneOldHistory() {
-        let cutoff = Date().addingTimeInterval(-Self.historyRetentionInterval).timeIntervalSinceReferenceDate
-        executeRawSQL(
-            "DELETE FROM ACHANGE WHERE ZTRANSACTIONID IN (SELECT Z_PK FROM ATRANSACTION WHERE ZTIMESTAMP < \(cutoff));",
-            "DELETE FROM ATRANSACTION WHERE ZTIMESTAMP < \(cutoff);",
-            "PRAGMA incremental_vacuum;",
-            "PRAGMA wal_checkpoint(TRUNCATE);"
-        )
+        ModelWriter.exclusive {
+            let cutoff = Date().addingTimeInterval(-Self.historyRetentionInterval).timeIntervalSinceReferenceDate
+            executeRawSQL(
+                "DELETE FROM ACHANGE WHERE ZTRANSACTIONID IN (SELECT Z_PK FROM ATRANSACTION WHERE ZTIMESTAMP < \(cutoff));",
+                "DELETE FROM ATRANSACTION WHERE ZTIMESTAMP < \(cutoff);",
+                "PRAGMA incremental_vacuum;",
+                "PRAGMA wal_checkpoint(TRUNCATE);"
+            )
+
+        }
     }
 
     // VACUUM은 SwiftData API가 없어서 스토어 파일에 직접 연결해 실행한다 — 모든 save가 끝난 뒤에만 호출

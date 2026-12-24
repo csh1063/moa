@@ -51,7 +51,8 @@ protocol AlbumDetailViewModelDelegate: AnyObject {
 public enum AlbumDetailSource {
     case album(Album)
     /// sourceAlbumId는 이 필터링의 바탕이 된 진짜 여행 앨범 id — 삭제/제외가 거기에 그대로 반영되게 한다
-    case filtered(title: String, photos: [Photo], sourceAlbumId: UUID)
+    /// nil이면 바탕 앨범이 없는 사진 목록(미분석 사진 등) — 삭제/제외 없이 보기·공유만
+    case filtered(title: String, photos: [Photo], sourceAlbumId: UUID?)
 }
 
 @MainActor

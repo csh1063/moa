@@ -14,6 +14,8 @@ import Foundation
 public final class AnimalClusterService {
 
     private let engine = ClusteringEngine<AnimalEmbedding>(config: .animalDefault, logTag: "AnimalClusterService")
+    /// 새 동물을 기존 묶음 대표값에 붙일 때 기준 — 묶을 때 쓰는 유사도와 같은 값
+    public static let similarityThreshold = ClusteringConfig.animalDefault.similarityThreshold
 
     public init() { }
 

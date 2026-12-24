@@ -27,65 +27,98 @@ public final class DefaultAnimalClusterRepository: AnimalClusterRepository {
         self.clusterService = clusterService
     }
 
-    // MARK: - 전체 클러스터링 및 앨범 저장
+    // MARK: - 클러스터링 및 앨범 저장 (분석하기·재생성 공용)
 
+    /// 아직 어느 반려동물에도 안 들어간 동물(새 + 지난번에 남은 것)만 처리한다 — 인물과 같은 방식
+    /// 1) 기존 묶음 대표값에 붙이고 → 2) 안 붙은 것끼리 지금 방식으로 묶는다. 재생성은 앨범을 지운 뒤라 전체를 묶는 것과 같다
+    /// 읽기·계산은 쓰기 잠금 밖에서 하고, 반영은 잠금 안에서 새로 읽어서 한다(ModelWriter 참고)
     public func clusterAndSaveAlbums(onProgress: @escaping @Sendable (Double) -> Void) async throws {
         let context = ModelContext(container)
 
-        var embeddingDescriptor = FetchDescriptor<AnimalEmbeddingEntity>()
+        var embeddingDescriptor = FetchDescriptor<AnimalEmbeddingEntity>(
+            predicate: #Predicate { $0.cluster == nil }
+        )
         // 루프에서 하나씩 읽지 않게(N+1) 관계를 미리 당겨온다
-        embeddingDescriptor.relationshipKeyPathsForPrefetching = [\.photo, \.cluster]
-        let allEntities = try context.fetch(embeddingDescriptor)
+        embeddingDescriptor.relationshipKeyPathsForPrefetching = [\.photo]
+        let unassigned = try context.fetch(embeddingDescriptor)
             .sorted { $0.id.uuidString < $1.id.uuidString }
 
-        debugLog("📦 [AnimalRepository] 총 \(allEntities.count)개 임베딩 로드")
+        debugLog("📦 [AnimalRepository] 반려동물 미배정 \(unassigned.count)개 로드")
 
-        guard !allEntities.isEmpty else { return }
-
-        let blacklists = try context.fetch(FetchDescriptor<AnimalClusterBlacklistEntity>())
-        let blacklistSets = blacklists.map { Set($0.embeddingIds) }
-
-        let existingAlbumCount = try context.fetchCount(FetchDescriptor<AlbumEntity>(
-            predicate: #Predicate { $0.from == "animal" }
-        ))
-
-        var existingClusters = try context.fetch(FetchDescriptor<AnimalClusterEntity>())
-
-        // 개/고양이를 나누지 않고 한꺼번에 묶는다 — 나누면 흰 개·흰 고양이처럼 종 판단이 틀린 것끼리 엉뚱한 앨범이 생겼다(12/11 실측)
-        // 진행률: 클러스터링 0~0.9, 앨범 적용 0.9~1
-        let embeddings = Array(allEntities.map { $0.toDomain() }.reversed())
-        let outcome = clusterService.clusterWithLeftoverRetry(embeddings: embeddings) { ratio in
-            onProgress(ratio * 0.9)
+        guard !unassigned.isEmpty else {
+            onProgress(1.0)
+            return
         }
-        let clusterResults = outcome.clusters
-        let leftoverCount = outcome.leftover.count
 
-        debugLog("📊 총 \(clusterResults.count)개 클러스터 생성 (leftover \(leftoverCount)개)")
+        // 1. 기존 묶음에 붙일 것 고르기 — 지운 앨범(블랙리스트)의 것은 붙이지 않고 2단계 블랙리스트 규칙으로 보낸다
+        let blacklistedIds = Set(try context.fetch(FetchDescriptor<AnimalClusterBlacklistEntity>()).flatMap { $0.embeddingIds })
+        let existingClusters = try context.fetch(FetchDescriptor<AnimalClusterEntity>()).filter { $0.album != nil }
+        var attachments: [PersistentIdentifier: [UUID]] = [:]
+        var rest: [AnimalEmbeddingEntity] = []
+        let centroidsFlat = existingClusters.flatMap { cluster -> [Float] in
+            cluster.centroidData.withUnsafeBytes { Array($0.bindMemory(to: Float.self).prefix(dim)) }
+        }
+        for entity in unassigned {
+            guard !existingClusters.isEmpty, !blacklistedIds.contains(entity.id) else {
+                rest.append(entity)
+                continue
+            }
+            let vector = entity.embeddingData.withUnsafeBytes { Array($0.bindMemory(to: Float.self).prefix(dim)) }
+            let similarities = computeSimilarities(embedding: vector, centroids: centroidsFlat, clusterCount: existingClusters.count, dim: dim)
+            if let best = similarities.indices.max(by: { similarities[$0] < similarities[$1] }),
+               similarities[best] >= AnimalClusterService.similarityThreshold {
+                attachments[existingClusters[best].persistentModelID, default: []].append(entity.id)
+            } else {
+                rest.append(entity)
+            }
+        }
+        debugLog("🐾 [반려동물] 기존 묶음에 붙임 \(unassigned.count - rest.count)개 / 새로 묶을 것 \(rest.count)개")
+        onProgress(0.1)
 
-        let entityById = Dictionary(uniqueKeysWithValues: allEntities.map { ($0.id, $0) })
-        // 적용하면서 멤버가 다른 묶음으로 옮겨지므로, 옮기기 전 소속을 먼저 떠 둔다
-        let previousClusterById: [UUID: AnimalClusterEntity] = allEntities.reduce(into: [:]) { if let cluster = $1.cluster { $0[$1.id] = cluster } }
-        var animalIndex = try nextAlbumNumber(context: context)
+        // 2. 안 붙은 것끼리 묶기 — 개/고양이를 나누지 않고 한꺼번에 묶는다(나누면 흰 개·흰 고양이처럼 종 판단이 틀린 것끼리 엉뚱한 앨범이 생겼다, 12/11 실측)
+        // 진행률: 붙이기 0~0.1, 클러스터링 0.1~0.9, 앨범 적용 0.9~1
+        let outcome = clusterService.clusterWithLeftoverRetry(embeddings: Array(rest.map { $0.toDomain() }.reversed())) { ratio in
+            onProgress(0.1 + ratio * 0.8)
+        }
+        debugLog("📊 총 \(outcome.clusters.count)개 클러스터 생성 (leftover \(outcome.leftover.count)개)")
 
-        for result in clusterResults {
-            applyClusterResult(
-                result,
-                context: context,
-                entityById: entityById,
-                previousClusterById: previousClusterById,
-                blacklistSets: blacklistSets,
-                existingClusters: &existingClusters,
-                animalIndex: &animalIndex,
-                dim: dim
+        // 3. 반영 — 계산하는 사이 다른 곳에서 배정·삭제된 것과 지워진 묶음은 빠진다(지금도 미배정인 것만 넣는다)
+        try ModelWriter.write(container) { context in
+            var freshDescriptor = FetchDescriptor<AnimalEmbeddingEntity>(
+                predicate: #Predicate { $0.cluster == nil }
             )
-        }
+            freshDescriptor.relationshipKeyPathsForPrefetching = [\.photo]
+            let entityById = Dictionary(uniqueKeysWithValues: try context.fetch(freshDescriptor).map { ($0.id, $0) })
+            let blacklistSets = try context.fetch(FetchDescriptor<AnimalClusterBlacklistEntity>()).map { Set($0.embeddingIds) }
+            let isFirstRun = try context.fetchCount(FetchDescriptor<AlbumEntity>(predicate: #Predicate { $0.from == "animal" })) == 0
+            var currentClusters = try context.fetch(FetchDescriptor<AnimalClusterEntity>()).filter { $0.album != nil }
+            let clusterById = Dictionary(uniqueKeysWithValues: currentClusters.map { ($0.persistentModelID, $0) })
 
-        // 최초(또는 전체 재생성)일 때만 사진 수 순으로 번호를 다시 매긴다
-        if existingAlbumCount == 0 {
-            renumberAlbums(context: context)
-        }
+            for (clusterId, embeddingIds) in attachments {
+                guard let cluster = clusterById[clusterId], let album = cluster.album else { continue }
+                try addMembers(embeddingIds.compactMap { entityById[$0] }, to: cluster, album: album, dim: dim, context: context)
+            }
 
-        try context.save()
+            var animalIndex = try nextAlbumNumber(context: context)
+            for result in outcome.clusters {
+                try applyClusterResult(
+                    result,
+                    context: context,
+                    entityById: entityById,
+                    blacklistSets: blacklistSets,
+                    existingClusters: &currentClusters,
+                    animalIndex: &animalIndex,
+                    dim: dim
+                )
+            }
+
+            // 최초(또는 전체 재생성)일 때만 사진 수 순으로 번호를 다시 매긴다
+            if isFirstRun {
+                renumberAlbums(context: context)
+            }
+
+            try context.save()
+        }
         onProgress(1.0)
     }
 
@@ -109,12 +142,11 @@ public final class DefaultAnimalClusterRepository: AnimalClusterRepository {
         _ result: ClusterResult<AnimalEmbedding>,
         context: ModelContext,
         entityById: [UUID: AnimalEmbeddingEntity],
-        previousClusterById: [UUID: AnimalClusterEntity],
         blacklistSets: [Set<UUID>],
         existingClusters: inout [AnimalClusterEntity],
         animalIndex: inout Int,
         dim: Int
-    ) {
+    ) throws {
         let embeddingIds = Set(result.embeddings.map { $0.id })
 
         let isBlacklisted = blacklistSets.contains { blacklistSet in
@@ -129,10 +161,7 @@ public final class DefaultAnimalClusterRepository: AnimalClusterRepository {
         let cluster: AnimalClusterEntity
         let album: AlbumEntity
 
-        // 멤버 과반이 원래 있던 묶음을 먼저 쓰고(ClusterMatching), 그런 묶음이 없을 때만 중심값으로 찾는다
-        let previousCluster = ClusterMatching.previousOwner(of: result.embeddings.map { previousClusterById[$0.id] })
-            .flatMap { $0.album == nil ? nil : $0 }
-        if let matched = previousCluster ?? findMatchingCluster(centroid: result.centroid, in: existingClusters, dim: dim),
+        if let matched = findMatchingCluster(centroid: result.centroid, in: existingClusters, dim: dim),
            let matchedAlbum = matched.album {
             cluster = matched
             album = matchedAlbum
@@ -159,42 +188,37 @@ public final class DefaultAnimalClusterRepository: AnimalClusterRepository {
             existingClusters.append(cluster)
         }
 
-        var currentPhotoIds = Set(album.photos.map { $0.localIdentifier })
+        try addMembers(result.embeddings.compactMap { entityById[$0.id] }, to: cluster, album: album, dim: dim, context: context)
+    }
+
+    /// 동물들을 묶음·앨범에 넣고 중심값·대표사진을 갱신한다 — 붙이기와 새로 묶기가 같이 쓴다
+    private func addMembers(_ members: [AnimalEmbeddingEntity], to cluster: AnimalClusterEntity, album: AlbumEntity, dim: Int, context: ModelContext) throws {
+        // 큰 앨범의 사진·동물 전체를 읽지 않으려고 중복은 새로 넣는 쪽에서만 확인한다
+        // 동물: 미배정(cluster == nil)으로 다시 읽은 것만 들어오니 이 묶음에 이미 있을 수 없다
+        let albumId = album.id
         let excludedPhotoIds = Set(album.animalClusters.flatMap { $0.excludedPhotoIds })
-        var currentEmbeddingIds = Set(cluster.animalEmbeddings.map { $0.id })
-
-        // 관계 배열은 append 한 번마다 배열 전체를 다시 넣어서, 한 장씩 넣으면 큰 앨범일수록 급격히 느려진다 — 모았다가 한 번에 넣는다
-        var newEmbeddings: [AnimalEmbeddingEntity] = []
-        var newPhotos: [PhotoEntity] = []
-        for embedding in result.embeddings {
-            guard let entity = entityById[embedding.id] else { continue }
-            // entity.cluster는 여기서 안 넣는다 — 짝 관계라 한 개씩 넣으면 반대쪽 배열도 매번 갱신돼 큰 앨범일수록 급격히 느려진다
-            if !currentEmbeddingIds.contains(entity.id) {
-                newEmbeddings.append(entity)
-                currentEmbeddingIds.insert(entity.id)
-            }
-
-            guard let photo = entity.photo else { continue }
-            // 사용자가 "이 앨범에서 제외"한 사진은 전체 재클러스터링에서도 다시 넣지 않는다 (증분 경로와 같은 규칙)
-            if !excludedPhotoIds.contains(photo.localIdentifier), !currentPhotoIds.contains(photo.localIdentifier) {
-                newPhotos.append(photo)
-                currentPhotoIds.insert(photo.localIdentifier)
-            }
+        // 사용자가 "이 앨범에서 제외"한 사진의 동물은 묶음에는 넣고 앨범·대표 후보에서는 뺀다
+        let animalsInAlbum = members.filter { $0.photo.map { !excludedPhotoIds.contains($0.localIdentifier) } ?? false }
+        var addedPhotoIds = Set<String>()
+        let newPhotos = animalsInAlbum.compactMap(\.photo).filter { photo in
+            !photo.albums.contains { $0.id == albumId } && addedPhotoIds.insert(photo.localIdentifier).inserted
         }
-        cluster.animalEmbeddings.append(contentsOf: newEmbeddings)
+
+        // 관계 배열은 append 한 번마다 배열 전체를 다시 넣어서, 한 장씩 넣으면 큰 앨범일수록 급격히 느려진다 — 모아서 한 번에 넣는다
+        // entity.cluster도 한 개씩 넣지 않는다 — 짝 관계라 반대쪽 배열이 매번 갱신된다
+        cluster.animalEmbeddings.append(contentsOf: members)
         // 반대쪽(entity.cluster)은 SwiftData가 짝으로 채운다 — 짝 추론이 안 되는 환경(확인은 iOS 18만)에 대비해 빠진 것만 직접 넣는다
-        let unlinked = newEmbeddings.filter { $0.cluster !== cluster }
+        let unlinked = members.filter { $0.cluster !== cluster }
         unlinked.forEach { $0.cluster = cluster }
         if !unlinked.isEmpty { debugLog("⚠️ [\(album.name)] 짝 자동 연결 안 됨 \(unlinked.count)개 — 직접 연결") }
         album.photos.append(contentsOf: newPhotos)
+        album.photoCount += newPhotos.count
 
         updateCentroid(cluster: cluster, dim: dim)
 
-        album.photoCount = album.photos.count
-
-        // 대표사진 규칙(직접 고른 것 유지, 아니면 화질 최고)은 AlbumEntity+Cover 참고
-        album.refreshCover()
-        debugLog("✅ [\(album.name)] \(album.photoCount)장")
+        // 대표사진 규칙(직접 고른 것 유지, 아니면 신뢰도 최고)은 AlbumEntity+Cover 참고
+        album.refreshCoverAfterAdding(animals: animalsInAlbum, currentCover: try album.coverPhotoInAlbum(context: context))
+        debugLog("✅ [\(album.name)] +\(members.count)마리 / \(album.photoCount)장")
     }
 
     private func findMatchingCluster(centroid: [Float], in clusters: [AnimalClusterEntity], dim: Int, threshold: Float = 0.68) -> AnimalClusterEntity? {
@@ -215,46 +239,46 @@ public final class DefaultAnimalClusterRepository: AnimalClusterRepository {
     // MARK: - 앨범 병합
 
     public func mergeAlbums(sourceId: UUID, targetId: UUID) async throws {
-        let context = ModelContext(container)
+        try ModelWriter.write(container) { context in
+            let albums = try context.fetch(FetchDescriptor<AlbumEntity>())
+            guard let source = albums.first(where: { $0.id == sourceId }),
+                  let target = albums.first(where: { $0.id == targetId }) else { return }
 
-        let albums = try context.fetch(FetchDescriptor<AlbumEntity>())
-        guard let source = albums.first(where: { $0.id == sourceId }),
-              let target = albums.first(where: { $0.id == targetId }) else { return }
-
-        // 분리할 때 복원하려고 원래 이름을 기억한다 — 이미 있으면 제일 처음 이름을 유지
-        for cluster in source.animalClusters where cluster.originalDisplayName == nil {
-            cluster.originalName = source.name
-            cluster.originalDisplayName = source.displayName
-            cluster.originalIsRenamed = source.isRenamed
-        }
-        for cluster in target.animalClusters where cluster.originalDisplayName == nil {
-            cluster.originalName = target.name
-            cluster.originalDisplayName = target.displayName
-            cluster.originalIsRenamed = target.isRenamed
-        }
-
-        let identity = resolveMergedIdentity(source: source, target: target)
-
-        for cluster in target.animalClusters {
-            cluster.album = source
-            if !source.animalClusters.contains(where: { $0.id == cluster.id }) {
-                source.animalClusters.append(cluster)
+            // 분리할 때 복원하려고 원래 이름을 기억한다 — 이미 있으면 제일 처음 이름을 유지
+            for cluster in source.animalClusters where cluster.originalDisplayName == nil {
+                cluster.originalName = source.name
+                cluster.originalDisplayName = source.displayName
+                cluster.originalIsRenamed = source.isRenamed
             }
+            for cluster in target.animalClusters where cluster.originalDisplayName == nil {
+                cluster.originalName = target.name
+                cluster.originalDisplayName = target.displayName
+                cluster.originalIsRenamed = target.isRenamed
+            }
+
+            let identity = resolveMergedIdentity(source: source, target: target)
+
+            for cluster in target.animalClusters {
+                cluster.album = source
+                if !source.animalClusters.contains(where: { $0.id == cluster.id }) {
+                    source.animalClusters.append(cluster)
+                }
+            }
+            target.animalClusters.removeAll()
+
+            let existingPhotoIds = Set(source.photos.map { $0.localIdentifier })
+            source.photos.append(contentsOf: target.photos.filter { !existingPhotoIds.contains($0.localIdentifier) })
+
+            source.name = identity.name
+            source.displayName = identity.displayName
+            source.isRenamed = identity.isRenamed
+            source.photoCount = source.photos.count
+            source.isEdited = true
+
+            context.delete(target)
+            try context.save()
+            debugLog("🔀 병합 완료: \(target.name) → \(source.name), 최종 \(source.photoCount)장")
         }
-        target.animalClusters.removeAll()
-
-        let existingPhotoIds = Set(source.photos.map { $0.localIdentifier })
-        source.photos.append(contentsOf: target.photos.filter { !existingPhotoIds.contains($0.localIdentifier) })
-
-        source.name = identity.name
-        source.displayName = identity.displayName
-        source.isRenamed = identity.isRenamed
-        source.photoCount = source.photos.count
-        source.isEdited = true
-
-        context.delete(target)
-        try context.save()
-        debugLog("🔀 병합 완료: \(target.name) → \(source.name), 최종 \(source.photoCount)장")
     }
 
     /// 합친 앨범의 이름 — 둘 다 자동 번호면 낮은 번호, 직접 지은 이름이 있으면 그 이름
@@ -283,42 +307,42 @@ public final class DefaultAnimalClusterRepository: AnimalClusterRepository {
     // MARK: - 사진 제외
 
     public func excludePhoto(photoId: String, fromAlbumId: UUID) async throws {
-        let context = ModelContext(container)
+        try ModelWriter.write(container) { context in
+            let albums = try context.fetch(FetchDescriptor<AlbumEntity>())
+            guard let album = albums.first(where: { $0.id == fromAlbumId }) else { return }
 
-        let albums = try context.fetch(FetchDescriptor<AlbumEntity>())
-        guard let album = albums.first(where: { $0.id == fromAlbumId }) else { return }
-
-        for cluster in album.animalClusters {
-            if cluster.animalEmbeddings.contains(where: { $0.photo?.localIdentifier == photoId }) {
-                cluster.excludedPhotoIds.append(photoId)
+            for cluster in album.animalClusters {
+                if cluster.animalEmbeddings.contains(where: { $0.photo?.localIdentifier == photoId }) {
+                    cluster.excludedPhotoIds.append(photoId)
+                }
             }
+
+            album.photos.removeAll { $0.localIdentifier == photoId }
+            album.photoCount = album.photos.count
+            album.isEdited = true
+            album.repairCoverIfMissing()
+
+            try context.save()
         }
-
-        album.photos.removeAll { $0.localIdentifier == photoId }
-        album.photoCount = album.photos.count
-        album.isEdited = true
-        album.repairCoverIfMissing()
-
-        try context.save()
     }
 
     // MARK: - 앨범 삭제 + 블랙리스트
 
     public func deleteAlbum(albumId: UUID) async throws {
-        let context = ModelContext(container)
+        try ModelWriter.write(container) { context in
+            let albums = try context.fetch(FetchDescriptor<AlbumEntity>())
+            guard let album = albums.first(where: { $0.id == albumId }) else { return }
 
-        let albums = try context.fetch(FetchDescriptor<AlbumEntity>())
-        guard let album = albums.first(where: { $0.id == albumId }) else { return }
+            for cluster in album.animalClusters {
+                let ids = cluster.animalEmbeddings.map { $0.id }
+                guard !ids.isEmpty else { continue }
+                let blacklist = AnimalClusterBlacklistEntity(embeddingIds: ids)
+                context.insert(blacklist)
+            }
 
-        for cluster in album.animalClusters {
-            let ids = cluster.animalEmbeddings.map { $0.id }
-            guard !ids.isEmpty else { continue }
-            let blacklist = AnimalClusterBlacklistEntity(embeddingIds: ids)
-            context.insert(blacklist)
+            context.delete(album)
+            try context.save()
         }
-
-        context.delete(album)
-        try context.save()
     }
 
     // MARK: - 합칠 앨범 후보 (centroid 유사도 순 정렬)
@@ -398,73 +422,73 @@ public final class DefaultAnimalClusterRepository: AnimalClusterRepository {
 
     /// 고른 클러스터를 새 앨범으로 분리 — 원래 이름이 있으면 복원, 여러 동물이 같이 나온 사진은 양쪽에 남긴다
     public func splitAlbum(albumId: UUID, clusterIds: [UUID]) async throws {
-        let context = ModelContext(container)
+        try ModelWriter.write(container) { context in
+            let albums = try context.fetch(FetchDescriptor<AlbumEntity>())
+            guard let album = albums.first(where: { $0.id == albumId }) else { return }
 
-        let albums = try context.fetch(FetchDescriptor<AlbumEntity>())
-        guard let album = albums.first(where: { $0.id == albumId }) else { return }
+            let clustersToSplit = album.animalClusters.filter { clusterIds.contains($0.id) }
+            guard !clustersToSplit.isEmpty, clustersToSplit.count < album.animalClusters.count else { return }
 
-        let clustersToSplit = album.animalClusters.filter { clusterIds.contains($0.id) }
-        guard !clustersToSplit.isEmpty, clustersToSplit.count < album.animalClusters.count else { return }
-
-        // 분리 대상이 모두 같은 원래 이름을 기억하면 그 이름으로 복원, 아니면 새 번호
-        let origins = Set(clustersToSplit.map { $0.originalDisplayName })
-        let newAlbumName: String
-        let newDisplayName: String
-        let newIsRenamed: Bool
-        if origins.count == 1,
-           let originalDisplayName = clustersToSplit.first?.originalDisplayName,
-           let originalName = clustersToSplit.first?.originalName {
-            newAlbumName = originalName
-            newDisplayName = originalDisplayName
-            newIsRenamed = clustersToSplit.first?.originalIsRenamed ?? false
-            // 집으로 돌아왔으니 기록 초기화 — 다음에 또 합쳐지면 그때 다시 기록된다
-            for cluster in clustersToSplit {
-                cluster.originalName = nil
-                cluster.originalDisplayName = nil
-                cluster.originalIsRenamed = false
+            // 분리 대상이 모두 같은 원래 이름을 기억하면 그 이름으로 복원, 아니면 새 번호
+            let origins = Set(clustersToSplit.map { $0.originalDisplayName })
+            let newAlbumName: String
+            let newDisplayName: String
+            let newIsRenamed: Bool
+            if origins.count == 1,
+               let originalDisplayName = clustersToSplit.first?.originalDisplayName,
+               let originalName = clustersToSplit.first?.originalName {
+                newAlbumName = originalName
+                newDisplayName = originalDisplayName
+                newIsRenamed = clustersToSplit.first?.originalIsRenamed ?? false
+                // 집으로 돌아왔으니 기록 초기화 — 다음에 또 합쳐지면 그때 다시 기록된다
+                for cluster in clustersToSplit {
+                    cluster.originalName = nil
+                    cluster.originalDisplayName = nil
+                    cluster.originalIsRenamed = false
+                }
+            } else {
+                newAlbumName = "반려동물 \(try nextAlbumNumber(context: context))"
+                newDisplayName = newAlbumName
+                newIsRenamed = false
             }
-        } else {
-            newAlbumName = "반려동물 \(try nextAlbumNumber(context: context))"
-            newDisplayName = newAlbumName
-            newIsRenamed = false
+            let newAlbum = AlbumEntity(
+                id: UUID(),
+                name: newAlbumName,
+                displayName: newDisplayName,
+                isAuto: true,
+                coverPhotoIdentifier: nil,
+                from: "animal"
+            )
+            newAlbum.isRenamed = newIsRenamed
+            context.insert(newAlbum)
+
+            let movingPhotoIds = Set(clustersToSplit.flatMap { $0.animalEmbeddings.compactMap { $0.photo?.localIdentifier } })
+
+            for cluster in clustersToSplit {
+                cluster.album = newAlbum
+                newAlbum.animalClusters.append(cluster)
+                album.animalClusters.removeAll { $0.id == cluster.id }
+            }
+
+            let remainingPhotoIds = Set(album.animalClusters.flatMap { $0.animalEmbeddings.compactMap { $0.photo?.localIdentifier } })
+            let photoEntities = Dictionary(uniqueKeysWithValues: album.photos.map { ($0.localIdentifier, $0) })
+
+            // 새 앨범은 방금 만들어 비어 있다 — 한 장씩 넣고 빼면 매번 앨범 전체를 훑어서 모았다가 한 번에 처리한다
+            newAlbum.photos.append(contentsOf: movingPhotoIds.compactMap { photoEntities[$0] })
+            let leavingPhotoIds = movingPhotoIds.subtracting(remainingPhotoIds)
+            album.photos.removeAll { leavingPhotoIds.contains($0.localIdentifier) }
+
+            album.photoCount = album.photos.count
+            newAlbum.photoCount = newAlbum.photos.count
+            album.isEdited = true
+
+            // 원래 앨범은 직접 고른 사진이 남아 있으면 유지, 새 앨범은 화질 기준
+            album.refreshCover()
+            newAlbum.refreshCover()
+
+            try context.save()
+            debugLog("✂️ 분리 완료 — \(album.name): \(album.photoCount)장 / \(newAlbum.name): \(newAlbum.photoCount)장")
         }
-        let newAlbum = AlbumEntity(
-            id: UUID(),
-            name: newAlbumName,
-            displayName: newDisplayName,
-            isAuto: true,
-            coverPhotoIdentifier: nil,
-            from: "animal"
-        )
-        newAlbum.isRenamed = newIsRenamed
-        context.insert(newAlbum)
-
-        let movingPhotoIds = Set(clustersToSplit.flatMap { $0.animalEmbeddings.compactMap { $0.photo?.localIdentifier } })
-
-        for cluster in clustersToSplit {
-            cluster.album = newAlbum
-            newAlbum.animalClusters.append(cluster)
-            album.animalClusters.removeAll { $0.id == cluster.id }
-        }
-
-        let remainingPhotoIds = Set(album.animalClusters.flatMap { $0.animalEmbeddings.compactMap { $0.photo?.localIdentifier } })
-        let photoEntities = Dictionary(uniqueKeysWithValues: album.photos.map { ($0.localIdentifier, $0) })
-
-        // 새 앨범은 방금 만들어 비어 있다 — 한 장씩 넣고 빼면 매번 앨범 전체를 훑어서 모았다가 한 번에 처리한다
-        newAlbum.photos.append(contentsOf: movingPhotoIds.compactMap { photoEntities[$0] })
-        let leavingPhotoIds = movingPhotoIds.subtracting(remainingPhotoIds)
-        album.photos.removeAll { leavingPhotoIds.contains($0.localIdentifier) }
-
-        album.photoCount = album.photos.count
-        newAlbum.photoCount = newAlbum.photos.count
-        album.isEdited = true
-
-        // 원래 앨범은 직접 고른 사진이 남아 있으면 유지, 새 앨범은 화질 기준
-        album.refreshCover()
-        newAlbum.refreshCover()
-
-        try context.save()
-        debugLog("✂️ 분리 완료 — \(album.name): \(album.photoCount)장 / \(newAlbum.name): \(newAlbum.photoCount)장")
     }
 
     // MARK: - Private Helpers

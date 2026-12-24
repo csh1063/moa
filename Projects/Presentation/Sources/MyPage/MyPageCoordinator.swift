@@ -9,6 +9,7 @@
 import Foundation
 import UIKit
 import SafariServices
+import Domain
 
 @MainActor
 public final class MyPageCoordinator: BaseCoordinator {
@@ -75,6 +76,8 @@ public final class MyPageCoordinator: BaseCoordinator {
                     self.navigationController.pushViewController(vc, animated: true)
                 default: break
                 }
+            case .showUnanalyzedPhotos(let photos):
+                self?.moveUnanalyzedPhotos(photos)
             }
         }
 
@@ -157,6 +160,15 @@ public final class MyPageCoordinator: BaseCoordinator {
 
         hideTabBar?()
         navigationController.pushViewController(listVC, animated: true)
+    }
+
+    func moveUnanalyzedPhotos(_ photos: [Photo]) {
+        let detailCoordinator = AlbumDetailCoordinator(
+            diContainer: diContainer.makeUnanalyzedPhotosDIContainer(photos: photos),
+            navigationController: self.navigationController
+        )
+        self.hideTabBar?()
+        self.start(coordinator: detailCoordinator)
     }
 
     func moveTest() {

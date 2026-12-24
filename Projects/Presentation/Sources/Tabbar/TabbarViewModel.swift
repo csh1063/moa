@@ -474,13 +474,13 @@ public final class TabbarViewModel: BaseViewModel {
                         // 카테고리는 지역 패스가 끝난 뒤에 — 얼굴/동물은 기다리지 않고 먼저 돈다
                         for await _ in addressTrackDone {}
 
-                        debugLog("⏱️ [분석] 카테고리 앨범 생성 시작 — 누적 \(String(format: "%.1f", Date().timeIntervalSince(startedAt)))초")
+                        debugLog("⏱️ [분석] 컬렉션 앨범 생성 시작 — 누적 \(String(format: "%.1f", Date().timeIntervalSince(startedAt)))초")
                         try? await self.autoAlbumUseCase.createCategoryAlbumsEarly()
                         await MainActor.run {
                             self.categoryProgress = 1
                             self.recomputeAlbumProgress()
                         }
-                        debugLog("⏱️ [분석] 카테고리 앨범 생성 완료 — 누적 \(String(format: "%.1f", Date().timeIntervalSince(startedAt)))초")
+                        debugLog("⏱️ [분석] 컬렉션 앨범 생성 완료 — 누적 \(String(format: "%.1f", Date().timeIntervalSince(startedAt)))초")
 
                         // 중복 사진 탐지 — 앨범 저장까지 같이 끝나서 끝나면 중복앨범저장 몫도 같이 올린다
                         debugLog("⏱️ [분석] 중복 사진 탐지 시작 — 누적 \(String(format: "%.1f", Date().timeIntervalSince(startedAt)))초")
@@ -496,7 +496,7 @@ public final class TabbarViewModel: BaseViewModel {
                             self.recomputePhotoProgress()
                             self.recomputeAlbumProgress()
                         }
-                        debugLog("⏱️ [분석] 라벨 트랙(카테고리/얼굴/동물/중복탐지) 전체 완료 — 구간 \(String(format: "%.1f", Date().timeIntervalSince(stepStartedAt)))초, 누적 \(String(format: "%.1f", Date().timeIntervalSince(startedAt)))초")
+                        debugLog("⏱️ [분석] 라벨 트랙(컬렉션/얼굴/동물/중복탐지) 전체 완료 — 구간 \(String(format: "%.1f", Date().timeIntervalSince(stepStartedAt)))초, 누적 \(String(format: "%.1f", Date().timeIntervalSince(startedAt)))초")
                     }
                 }
             }
@@ -508,7 +508,9 @@ public final class TabbarViewModel: BaseViewModel {
             await basicScanTask?.value
             await addressTrackTask?.value
             await labelTrackTask?.value
-            debugLog("⏱️ [분석] 파생 앨범 생성 작업(날짜/여행/지역/카테고리/얼굴/동물/중복) 전체 완료 — 누적 \(String(format: "%.1f", Date().timeIntervalSince(startedAt)))초")
+            // 모든 종류가 다 넣은 뒤에 한 번만 완료 표시 — 중간에 찍으면 아직 못 넣은 종류가 그 사진을 놓친다
+            try? await self.autoAlbumUseCase.finishAlbumGeneration()
+            debugLog("⏱️ [분석] 파생 앨범 생성 작업(날짜/여행/지역/컬렉션/얼굴/동물/중복) 전체 완료 — 누적 \(String(format: "%.1f", Date().timeIntervalSince(startedAt)))초")
 
             self.photoCompletedSubject.send(())
             try? await legacyAccessUseCase.markLegacyFreeAccess()
