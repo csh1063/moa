@@ -9,7 +9,7 @@
 import Foundation
 
 public protocol AutoAlbumUseCase {
-    /// fullRegenerate: true면 "이미 분류됨" 표시를 무시하고 전체 사진을 다시 분류한다(앨범만 지운 재생성용)
+    /// fullRegenerate: true면 전체 사진을, false면 아직 앨범에 안 넣은 사진만 넣는다 — 앨범 만드는 함수는 같다
     func generateAllAlbums(fullRegenerate: Bool) -> AsyncThrowingStream<ProgressAlbum, Error>
 
     // MARK: - 점진적 앨범 노출용 (분석 진행 중 단계별로 호출)
@@ -20,8 +20,10 @@ public protocol AutoAlbumUseCase {
     func createMediaAlbumsEarly() async throws
     /// 여행 + 지역 앨범 — 주소(지오코딩) 스트림이 끝나면 호출
     func createTravelAlbumsEarly() async throws
-    /// 카테고리 앨범(+분류 완료 표시) — 라벨 스트림이 끝나면 얼굴/동물보다 먼저 호출
+    /// 카테고리 앨범 — 라벨 스트림과 지역이 끝나면 호출
     func createCategoryAlbumsEarly() async throws
+    /// 모든 앨범 단계가 끝난 뒤 한 번 — 이번에 넣은 사진을 "앨범 분류 완료"로 표시한다(도중에 실패하면 부르지 않아 다음 분석에서 다시 들어간다)
+    func finishAlbumGeneration() async throws
     /// 얼굴/동물 앨범 + 여행자 연결 — onProgress는 앨범 생성 진행률만
     func createPersonAndSimilarAlbums(onProgress: @escaping @Sendable (Double) -> Void) async throws
     /// 비슷한 사진 탐지 — 임베딩 추출과 비교가 대부분이라 분석 게이지의 일부로 보여준다
@@ -89,22 +91,35 @@ public final class DefaultAutoAlbumUseCase: AutoAlbumUseCase {
 
     // MARK: - 통합 파이프라인
 
-    /// 앨범 생성 전체 플로우: 날짜·주소·카테고리 → 영상 → 얼굴 → 동물 → 여행(+여행자 연결) → 비슷한 사진
-    /// 날짜·주소·카테고리는 아직 분류 안 된 사진만, 비슷한 사진은 시간 윈도우 안에서만 증분 처리한다
+    /// 앨범 넣을 사진 범위 — 분석하기는 아직 앨범에 안 넣은 사진, 재생성은 (그 종류 앨범을 지운 뒤) 전체 사진.
+    /// 종류마다 앨범 만드는 함수는 하나고 범위만 다르게 넘긴다 — 앨범이 없으면 전부 새 사진이라 "처음 만들기"도 같은 흐름이다
+    private enum AlbumTargetScope {
+        case newPhotos
+        case allPhotos
+    }
+
+    /// 전체 재생성: 날짜 → 영상 → 지역 → 카테고리 → 얼굴 → 동물 → 여행(+여행자 연결) → 비슷한 사진 → 완료 표시
     public func generateAllAlbums(fullRegenerate: Bool) -> AsyncThrowingStream<ProgressAlbum, Error> {
         AsyncThrowingStream { continuation in
             let task = Task {
                 do {
+                    let scope: AlbumTargetScope = fullRegenerate ? .allPhotos : .newPhotos
                     let totalSteps = 5.0
                     let overallStartedAt = Date()
                     debugLog("🚀 [전체 재생성] 시작 — fullRegenerate: \(fullRegenerate), \(overallStartedAt)")
 
                     try Task.checkCancellation()
-                    try await classifyNewPhotosCore(fullRegenerate: fullRegenerate) { ratio in
-                        continuation.yield(ProgressAlbum(step: .creatingAlbums, ratio: ratio * (1 / totalSteps)))
+                    // 날짜 25% / 지역 25% / 카테고리 50%
+                    try addToDateAlbums(scope) { ratio in
+                        continuation.yield(ProgressAlbum(step: .creatingAlbums, ratio: ratio * 0.25 * (1 / totalSteps)))
                     }
-                    // 영상·라이브·연사 앨범도 isAuto라 전체 재생성 때 지워지므로 여기서 다시 만든다
-                    try await createMediaAlbumsCore()
+                    try await addToMediaAlbums(scope)
+                    try addToLocationAlbums(scope) { ratio in
+                        continuation.yield(ProgressAlbum(step: .creatingAlbums, ratio: (0.25 + ratio * 0.25) * (1 / totalSteps)))
+                    }
+                    try await addToCategoryAlbums(scope) { ratio in
+                        continuation.yield(ProgressAlbum(step: .creatingAlbums, ratio: (0.5 + ratio * 0.5) * (1 / totalSteps)))
+                    }
                     continuation.yield(ProgressAlbum(step: .creatingAlbums, ratio: 1 / totalSteps))
 
                     try Task.checkCancellation()
@@ -121,7 +136,7 @@ public final class DefaultAutoAlbumUseCase: AutoAlbumUseCase {
 
                     // 여행자 연결에 얼굴/동물 앨범이 필요해서 그 다음에 만든다
                     try Task.checkCancellation()
-                    try await createTravelAlbumsCore()
+                    try await addToTravelAlbums(scope)
                     try await linkTravelersToTravelAlbumsCore()
                     continuation.yield(ProgressAlbum(step: .creatingAlbums, ratio: 4 / totalSteps))
 
@@ -131,8 +146,8 @@ public final class DefaultAutoAlbumUseCase: AutoAlbumUseCase {
                     }
                     continuation.yield(ProgressAlbum(step: .creatingAlbums, ratio: 1.0))
 
+                    try await finishAlbumGeneration()
                     try albumDataRepository.syncAlbums()
-                    try await userDefaultRepository.saveAnalyzedDate()
                     try await userDefaultRepository.saveLocationAnalyzedDate()
 
                     let finishedAt = Date()
@@ -154,29 +169,32 @@ public final class DefaultAutoAlbumUseCase: AutoAlbumUseCase {
     // MARK: - 점진적 앨범 노출용
 
     public func createDateAlbumsEarly() async throws {
-        try createDateAlbumsCore()
+        try addToDateAlbums(.newPhotos)
         try albumDataRepository.syncAlbums()
     }
 
     public func createMediaAlbumsEarly() async throws {
-        try await createMediaAlbumsCore()
+        try await addToMediaAlbums(.newPhotos)
         try albumDataRepository.syncAlbums()
     }
 
     public func createTravelAlbumsEarly() async throws {
-        try await createTravelAlbumsCore()
+        let changedTripIds = try await addToTravelAlbums(.newPhotos)
         // 지역은 주소만 있으면 돼서 라벨을 기다리지 않고 여행 다음에 처리한다
-        try await classifyLocationOnlyCore()
-        // 얼굴/동물이 먼저 끝났을 수 있어서 여기서도 연결한다
-        try await linkTravelersToTravelAlbumsCore()
+        try addToLocationAlbums(.newPhotos)
+        // 얼굴/동물이 먼저 끝났을 수 있어서 바뀐 여행은 여기서도 연결한다(나머지 여행은 얼굴/동물 단계가 연결)
+        try await linkTravelersToTravelAlbumsCore(onlyAlbumIds: changedTripIds)
         try albumDataRepository.syncAlbums()
         try await userDefaultRepository.saveLocationAnalyzedDate()
     }
 
-    // 분류 완료로 표시된 사진은 지역 패스가 못 보므로, 호출하는 쪽이 여행+지역이 끝난 뒤에 부른다
     public func createCategoryAlbumsEarly() async throws {
-        try await classifyCategoryAndFinalizeCore()
+        try await addToCategoryAlbums(.newPhotos)
         try albumDataRepository.syncAlbums()
+    }
+
+    public func finishAlbumGeneration() async throws {
+        try photoDataRepository.markAlbumTargetsGenerated()
         try await userDefaultRepository.saveAnalyzedDate()
     }
 
@@ -193,18 +211,18 @@ public final class DefaultAutoAlbumUseCase: AutoAlbumUseCase {
         try await updateSimilarAlbumsIncrementalCore(onProgress: onProgress)
     }
 
-    // MARK: - 앨범 타입별 단독 재생성 (테스트/개별 재생성용)
+    // MARK: - 앨범 타입별 단독 재생성
 
-    // 개별 재생성 — 해당 타입 앨범을 지우고 전체를 다시 만든다(분석하기의 증분 경로는 별도)
+    // 개별 재생성 — 해당 타입 앨범을 지우고 전체 사진으로 분석하기와 같은 함수를 돌린다
     public func createDateAlbums(onProgress: @escaping @Sendable (Double) -> Void) async throws {
         try self.albumDataRepository.deleteAutoAlbums(by: "date")
-        try createDateAlbumsCore(onProgress: onProgress)
+        try addToDateAlbums(.allPhotos, onProgress: onProgress)
         try albumDataRepository.syncAlbums()
     }
 
     public func createLocationAlbums(onProgress: @escaping @Sendable (Double) -> Void) async throws {
         try self.albumDataRepository.deleteAutoAlbums(by: "location")
-        try createLocationAlbumsCore(onProgress: onProgress)
+        try addToLocationAlbums(.allPhotos, onProgress: onProgress)
         try albumDataRepository.syncAlbums()
     }
 
@@ -213,8 +231,8 @@ public final class DefaultAutoAlbumUseCase: AutoAlbumUseCase {
         for from in ["category"] + Album.mediaFromValues {
             try self.albumDataRepository.deleteAutoAlbums(by: from)
         }
-        try await createCategoryAlbumsCore(onProgress: onProgress)
-        try await createMediaAlbumsCore()
+        try await addToCategoryAlbums(.allPhotos, onProgress: onProgress)
+        try await addToMediaAlbums(.allPhotos)
         try albumDataRepository.syncAlbums()
     }
 
@@ -234,13 +252,14 @@ public final class DefaultAutoAlbumUseCase: AutoAlbumUseCase {
     }
 
     public func createSimilarAlbum(onProgress: @escaping @Sendable (Double) -> Void) async throws {
-        let allPhotos = try photoDataRepository.fetchPhotos()
-        try await createSimilarAlbumsCore(from: allPhotos, onProgress: onProgress)
+        try albumDataRepository.deleteAutoAlbums(by: "similar")
+        try await updateSimilarAlbumsIncrementalCore(fullRegenerate: true, onProgress: onProgress)
+        try albumDataRepository.syncAlbums()
     }
 
     public func rebuildAllTravelAlbums(onProgress: @escaping @Sendable (Double) -> Void) async throws {
         try albumDataRepository.deleteAutoAlbums(by: "travel")
-        try await createTravelAlbumsCore { onProgress($0 * 0.9) }
+        try await addToTravelAlbums(.allPhotos) { onProgress($0 * 0.9) }
         // 지우면서 끊긴 여행자 연결을 다시 채운다
         try await linkTravelersToTravelAlbumsCore { onProgress(0.9 + $0 * 0.1) }
         try albumDataRepository.syncAlbums()
@@ -260,26 +279,51 @@ public final class DefaultAutoAlbumUseCase: AutoAlbumUseCase {
         }
     }
 
-    // MARK: - 앨범 생성 코어 로직
+    // MARK: - 앨범 넣기 (종류마다 하나 — 분석하기·재생성 공용)
 
-    /// 개별 재생성 진행률 중 스캔 몫 — 스캔 80% / 쓰기 20%
+    /// 재생성 진행률 중 스캔 몫 — 스캔 80% / 쓰기 20%
     private func scanRatio(processed: Int, total: Int) -> Double {
         guard total > 0 else { return 0.8 }
         return min(Double(processed) / Double(total), 1) * 0.8
     }
 
-    private func createDateAlbumsCore(onProgress: (Double) -> Void = { _ in }) throws {
+    /// 범위 안 사진을 페이지로 나눠 넘긴다 — 분류 완료 표시는 모든 종류가 끝난 뒤(finishAlbumGeneration)에만 찍혀서 도중에 offset이 밀리지 않는다
+    private func forEachTargetPage(
+        _ scope: AlbumTargetScope,
+        labels: RuleLabelScope? = nil,
+        onProgress: (Double) -> Void,
+        _ body: ([Photo]) throws -> Void
+    ) throws {
+        // 진행률은 총량을 아는 재생성에서만 의미 있다
+        let total = scope == .allPhotos ? ((try? photoDataRepository.fetchPhotoCount()) ?? 0) : 0
+        var offset = 0
+        while true {
+            let photos = try photoDataRepository.fetchAlbumTargets(
+                newOnly: scope == .newPhotos, labels: labels, limit: classificationPageSize, offset: offset
+            )
+            if photos.isEmpty { break }
+            try body(photos)
+            offset += photos.count
+            onProgress(scanRatio(processed: offset, total: total))
+        }
+    }
+
+    /// 모아 둔 앨범별 사진을 앨범마다 한 번에 쓴다
+    private func writeAlbumPhotos(_ albumPhotoMap: [UUID: [String]], albums: [Album], logTag: String, onProgress: (Double) -> Void) throws {
+        for (index, (albumId, photoIdentifiers)) in albumPhotoMap.enumerated() {
+            try albumDataRepository.addPhotos(albumId: albumId, photoIdentifiers: photoIdentifiers)
+            debugLog("\(logTag) '\(albums.first { $0.id == albumId }?.displayName ?? albumId.uuidString)'에 \(photoIdentifiers.count)장 추가")
+            onProgress(0.8 + 0.2 * Double(index + 1) / Double(albumPhotoMap.count))
+        }
+    }
+
+    private func addToDateAlbums(_ scope: AlbumTargetScope, onProgress: (Double) -> Void = { _ in }) throws {
+        let startedAt = Date()
         var albums = try albumDataRepository.fetchAll(from: "date")
         var albumPhotoMap: [UUID: [String]] = [:]
-        var page = 0
-        let totalCount = (try? photoDataRepository.fetchPhotoCount()) ?? 0
 
-        while true {
-            let photos = try photoDataRepository.fetchPhotos(page: page, pageSize: classificationPageSize)
-            if photos.isEmpty { break }
-
-            let years = Set(photos.compactMap { $0.year })
-            for year in years {
+        try forEachTargetPage(scope, onProgress: onProgress) { photos in
+            for year in Set(photos.compactMap { $0.year }) where !albums.contains(where: { $0.name == year }) {
                 let album = Album(
                     name: year,
                     displayName: "\(year)",
@@ -292,37 +336,43 @@ public final class DefaultAutoAlbumUseCase: AutoAlbumUseCase {
                     albums.append(saved)
                 }
             }
-
             for album in albums {
-                let matchedIdentifiers = photos
+                let matched = photos
                     .filter { album.keywords.contains($0.year ?? "") }
                     .map { $0.localIdentifier }
-                albumPhotoMap[album.id, default: []].append(contentsOf: matchedIdentifiers)
+                guard !matched.isEmpty else { continue }
+                albumPhotoMap[album.id, default: []].append(contentsOf: matched)
             }
-
-            page += 1
-            onProgress(scanRatio(processed: page * classificationPageSize, total: totalCount))
         }
 
-        for (index, (albumId, photoIdentifiers)) in albumPhotoMap.enumerated() {
-            try albumDataRepository.addPhotos(albumId: albumId, photoIdentifiers: photoIdentifiers)
-            onProgress(0.8 + 0.2 * Double(index + 1) / Double(albumPhotoMap.count))
-        }
+        try writeAlbumPhotos(albumPhotoMap, albums: albums, logTag: "📅 [날짜]", onProgress: onProgress)
+        debugLog("📅 [날짜] 완료 — \(String(format: "%.1f", Date().timeIntervalSince(startedAt)))초")
     }
 
     // 영상·라이브·연사는 분석 대상이 아니라 종류별 앨범 하나씩에 모은다 — 사진이 1장이라도 있는 종류만 만든다
-    private func createMediaAlbumsCore() async throws {
-        // 라이브·연사 여부는 DB에 없어서 사진 앱에 조건으로 묻고, 그중 DB에 있는 사진만 넣는다
-        let liveIds = try photoDataRepository.fetchExistingIdentifiers(in: try await photoLibraryRepository.fetchLivePhotoIds())
-        let burstIds = try photoDataRepository.fetchExistingIdentifiers(in: try await photoLibraryRepository.fetchBurstPhotoIds())
+    private func addToMediaAlbums(_ scope: AlbumTargetScope) async throws {
+        // 라이브·연사 여부는 DB에 없어서 사진 앱에 조건으로 물어 둔다
+        let liveIds = Set(try await photoLibraryRepository.fetchLivePhotoIds())
+        let burstIds = Set(try await photoLibraryRepository.fetchBurstPhotoIds())
+        var idsByKind: [String: [String]] = [:]
+
+        try forEachTargetPage(scope, onProgress: { _ in }) { photos in
+            for photo in photos {
+                let id = photo.localIdentifier
+                if photo.isVideo { idsByKind["video", default: []].append(id) }
+                if liveIds.contains(id) { idsByKind["live", default: []].append(id) }
+                if burstIds.contains(id) { idsByKind["burst", default: []].append(id) }
+            }
+        }
 
         // 순서·키는 Album.mediaFromValues와 같게
-        let kinds: [(name: String, displayName: String, ids: [String])] = [
-            ("video", "영상", try photoDataRepository.fetchVideoIdentifiers()),
-            ("live", "라이브 포토", liveIds),
-            ("burst", "연사", burstIds)
+        let kinds: [(name: String, displayName: String)] = [
+            ("video", "영상"),
+            ("live", "라이브 포토"),
+            ("burst", "연사")
         ]
-        for kind in kinds where !kind.ids.isEmpty {
+        for kind in kinds {
+            guard let ids = idsByKind[kind.name], !ids.isEmpty else { continue }
             // 내부 이름·from 모두 종류 키 — 화면에서 from으로 컬렉션 섹션 맨 뒤에 묶는다
             let album = Album(
                 name: kind.name,
@@ -332,22 +382,18 @@ public final class DefaultAutoAlbumUseCase: AutoAlbumUseCase {
                 from: kind.name
             )
             if let saved = try albumDataRepository.saveAlbum(album: album, returnExist: true) {
-                try albumDataRepository.addPhotos(albumId: saved.id, photoIdentifiers: kind.ids)
+                try albumDataRepository.addPhotos(albumId: saved.id, photoIdentifiers: ids)
             }
         }
     }
 
-    /// 지역 앨범 전체 재계산 — 사진을 주소 키로 묶어 앨범마다 한 번에 쓴다
-    private func createLocationAlbumsCore(onProgress: (Double) -> Void = { _ in }) throws {
+    /// 주소 키로 묶어 지역 앨범에 넣는다
+    private func addToLocationAlbums(_ scope: AlbumTargetScope, onProgress: (Double) -> Void = { _ in }) throws {
+        let startedAt = Date()
         var albums = try albumDataRepository.fetchAll(from: "location")
         var albumPhotoMap: [UUID: [String]] = [:]
-        var page = 0
-        let totalCount = (try? photoDataRepository.fetchPhotoCount()) ?? 0
 
-        while true {
-            let photos = try photoDataRepository.fetchPhotos(page: page, pageSize: classificationPageSize)
-            if photos.isEmpty { break }
-
+        try forEachTargetPage(scope, onProgress: onProgress) { photos in
             var addressCount: [String: [String]] = [:]
             for photo in photos {
                 guard let address = photo.address, let (key, addressText) = addressKeyValue(address) else { continue }
@@ -355,7 +401,6 @@ public final class DefaultAutoAlbumUseCase: AutoAlbumUseCase {
                     addressCount[key, default: []].append(addressText)
                 }
             }
-
             for (address, areas) in addressCount {
                 let album = Album(
                     name: address,
@@ -369,9 +414,8 @@ public final class DefaultAutoAlbumUseCase: AutoAlbumUseCase {
                     albums.append(saved)
                 }
             }
-
             for album in albums {
-                let matchedIdentifiers = photos
+                let matched = photos
                     .filter {
                         if let address = $0.address, let (_, addressText) = addressKeyValue(address) {
                             return album.keywords.contains(addressText)
@@ -379,35 +423,26 @@ public final class DefaultAutoAlbumUseCase: AutoAlbumUseCase {
                         return false
                     }
                     .map { $0.localIdentifier }
-                albumPhotoMap[album.id, default: []].append(contentsOf: matchedIdentifiers)
+                guard !matched.isEmpty else { continue }
+                albumPhotoMap[album.id, default: []].append(contentsOf: matched)
             }
-
-            page += 1
-            onProgress(scanRatio(processed: page * classificationPageSize, total: totalCount))
         }
 
-        for (index, (albumId, photoIdentifiers)) in albumPhotoMap.enumerated() {
-            try albumDataRepository.addPhotos(albumId: albumId, photoIdentifiers: photoIdentifiers)
-            onProgress(0.8 + 0.2 * Double(index + 1) / Double(albumPhotoMap.count))
-        }
+        try writeAlbumPhotos(albumPhotoMap, albums: albums, logTag: "📍 [지역]", onProgress: onProgress)
+        debugLog("📍 [지역] 완료 — \(String(format: "%.1f", Date().timeIntervalSince(startedAt)))초")
     }
 
-    // 카테고리는 라벨이 필요해서 라벨 포함 조회로 처리
-    private func createCategoryAlbumsCore(onProgress: (Double) -> Void = { _ in }) async throws {
+    /// 라벨 규칙으로 카테고리 앨범에 넣는다
+    private func addToCategoryAlbums(_ scope: AlbumTargetScope, onProgress: (Double) -> Void = { _ in }) async throws {
+        let startedAt = Date()
         let ruleCategories: [String: AlbumRule] = try await photoCategoryRepository.fetchRuleCategories()
         var albums = try albumDataRepository.fetchAll(from: "category")
         var albumPhotoMap: [UUID: [String]] = [:]
-        var page = 0
-        let totalCount = (try? photoDataRepository.fetchPhotoCount()) ?? 0
 
-        while true {
-            let photos = try photoDataRepository.fetchAll(page: page, pageSize: classificationPageSize)
-            if photos.isEmpty { break }
-
-            for (albumName, rule) in ruleCategories {
-                let matchedPhotos = photos.filter { matchesRule($0, rule: rule) }
-                guard !matchedPhotos.isEmpty else { continue }
-
+        try forEachTargetPage(scope, labels: RuleLabelScope(rules: ruleCategories.values), onProgress: onProgress) { photos in
+            // 이미 있는 앨범은 저장 시도(매번 조회)할 필요 없다
+            for (albumName, rule) in ruleCategories where !albums.contains(where: { $0.name == albumName }) {
+                guard photos.contains(where: { matchesRule($0, rule: rule) }) else { continue }
                 let album = Album(
                     name: albumName,
                     displayName: albumName,
@@ -419,276 +454,19 @@ public final class DefaultAutoAlbumUseCase: AutoAlbumUseCase {
                     albums.append(saved)
                 }
             }
-
             for album in albums {
                 guard let rule = ruleCategories[album.name] else { continue }
-                let matchedIdentifiers = photos
-                    .filter { matchesRule($0, rule: rule) }
-                    .map { $0.localIdentifier }
-                albumPhotoMap[album.id, default: []].append(contentsOf: matchedIdentifiers)
-            }
-
-            page += 1
-            onProgress(scanRatio(processed: page * classificationPageSize, total: totalCount))
-        }
-
-        for (index, (albumId, photoIdentifiers)) in albumPhotoMap.enumerated() {
-            try albumDataRepository.addPhotos(albumId: albumId, photoIdentifiers: photoIdentifiers)
-            onProgress(0.8 + 0.2 * Double(index + 1) / Double(albumPhotoMap.count))
-        }
-    }
-
-    // 분석하기용 증분 분류 — 아직 분류 안 된 사진만 날짜/주소/카테고리를 한 번에 처리하고 완료 표시한다
-    // fullRegenerate면 완료 표시를 무시하고 전체를 offset으로 다시 훑는다
-    private func classifyNewPhotosCore(fullRegenerate: Bool = false, onProgress: @escaping @Sendable (Double) -> Void = { _ in }) async throws {
-        let ruleCategories: [String: AlbumRule] = try await photoCategoryRepository.fetchRuleCategories()
-
-        var dateAlbums = try albumDataRepository.fetchAll(from: "date")
-        var locationAlbums = try albumDataRepository.fetchAll(from: "location")
-        var categoryAlbums = try albumDataRepository.fetchAll(from: "category")
-
-        var dateAlbumPhotoMap: [UUID: [String]] = [:]
-        var locationAlbumPhotoMap: [UUID: [String]] = [:]
-        var categoryAlbumPhotoMap: [UUID: [String]] = [:]
-
-        // 총량을 아는 전체 재생성일 때만 진행률을 보고한다
-        let totalCount = fullRegenerate ? ((try? photoDataRepository.fetchPhotoCount()) ?? 0) : 0
-        debugLog("📅 [날짜/지역/카테고리] 시작 — fullRegenerate: \(fullRegenerate), 전체 \(totalCount)장")
-        let classifyStartedAt = Date()
-
-        var allProcessedIdentifiers: [String] = []
-        var offset = 0
-        while true {
-            let photos = fullRegenerate
-                ? try photoDataRepository.fetchAllForClassification(limit: classificationPageSize, offset: offset)
-                : try photoDataRepository.fetchAlbumUnclassified(limit: classificationPageSize, offset: offset)
-            if photos.isEmpty { break }
-
-            // 날짜
-            let years = Set(photos.compactMap { $0.year })
-            for year in years {
-                let album = Album(
-                    name: year,
-                    displayName: "\(year)",
-                    isAuto: true,
-                    keywords: ["\(year)", "\(year)년"],
-                    photoCount: 0,
-                    from: "date"
-                )
-                if let saved = try albumDataRepository.saveAlbum(album: album) {
-                    dateAlbums.append(saved)
-                }
-            }
-            for album in dateAlbums {
-                let matched = photos
-                    .filter { album.keywords.contains($0.year ?? "") }
-                    .map { $0.localIdentifier }
-                guard !matched.isEmpty else { continue }
-                dateAlbumPhotoMap[album.id, default: []].append(contentsOf: matched)
-            }
-
-            // 주소
-            var addressCount: [String: [String]] = [:]
-            for photo in photos {
-                guard let address = photo.address, let (key, addressText) = addressKeyValue(address) else { continue }
-                if !addressText.isEmpty && !addressCount[key, default: []].contains(addressText) {
-                    addressCount[key, default: []].append(addressText)
-                }
-            }
-            for (address, areas) in addressCount {
-                let album = Album(
-                    name: address,
-                    displayName: address,
-                    isAuto: true,
-                    keywords: areas,
-                    photoCount: 0,
-                    from: "location"
-                )
-                if let saved = try albumDataRepository.saveAlbum(album: album) {
-                    locationAlbums.append(saved)
-                }
-            }
-            for album in locationAlbums {
-                let matched = photos
-                    .filter {
-                        if let address = $0.address, let (_, addressText) = addressKeyValue(address) {
-                            return album.keywords.contains(addressText)
-                        }
-                        return false
-                    }
-                    .map { $0.localIdentifier }
-                guard !matched.isEmpty else { continue }
-                locationAlbumPhotoMap[album.id, default: []].append(contentsOf: matched)
-            }
-
-            // 카테고리
-            for (albumName, rule) in ruleCategories {
-                let matchedPhotos = photos.filter { matchesRule($0, rule: rule) }
-                guard !matchedPhotos.isEmpty else { continue }
-
-                let album = Album(
-                    name: albumName,
-                    displayName: albumName,
-                    isAuto: true,
-                    photoCount: 0,
-                    from: "category"
-                )
-                if let saved = try albumDataRepository.saveAlbum(album: album) {
-                    categoryAlbums.append(saved)
-                }
-            }
-            for album in categoryAlbums {
-                guard let rule = ruleCategories[album.name] else { continue }
                 let matched = photos
                     .filter { matchesRule($0, rule: rule) }
                     .map { $0.localIdentifier }
                 guard !matched.isEmpty else { continue }
-                categoryAlbumPhotoMap[album.id, default: []].append(contentsOf: matched)
+                albumPhotoMap[album.id, default: []].append(contentsOf: matched)
             }
-
-            allProcessedIdentifiers.append(contentsOf: photos.map { $0.localIdentifier })
-            offset += photos.count
-            if fullRegenerate, totalCount > 0 {
-                onProgress(min(Double(offset) / Double(totalCount) * 0.8, 0.8))
-            }
-            debugLog("📅 [날짜/지역/카테고리] 스캔 \(photos.count)장(누적 \(offset)/\(totalCount)) — 누적 \(String(format: "%.1f", Date().timeIntervalSince(classifyStartedAt)))초")
         }
 
-        // 앨범마다 한 번에 모아서 쓴다. 완료 표시는 쓰기가 끝난 뒤에 해서 중간에 죽으면 다시 처리된다
-        debugLog("📅 [날짜/지역/카테고리] 스캔 완료, 앨범에 쓰기 시작 — 날짜 \(dateAlbumPhotoMap.count)개/지역 \(locationAlbumPhotoMap.count)개/카테고리 \(categoryAlbumPhotoMap.count)개 앨범")
-        for (albumId, photoIdentifiers) in dateAlbumPhotoMap {
-            try albumDataRepository.addPhotos(albumId: albumId, photoIdentifiers: photoIdentifiers)
-            debugLog("📅 [날짜] '\(dateAlbums.first { $0.id == albumId }?.displayName ?? albumId.uuidString)'에 \(photoIdentifiers.count)장 추가")
-        }
-        for (albumId, photoIdentifiers) in locationAlbumPhotoMap {
-            try albumDataRepository.addPhotos(albumId: albumId, photoIdentifiers: photoIdentifiers)
-            debugLog("📍 [지역] '\(locationAlbums.first { $0.id == albumId }?.displayName ?? albumId.uuidString)'에 \(photoIdentifiers.count)장 추가")
-        }
-        for (albumId, photoIdentifiers) in categoryAlbumPhotoMap {
-            try albumDataRepository.addPhotos(albumId: albumId, photoIdentifiers: photoIdentifiers)
-            debugLog("🏷️ [카테고리] '\(categoryAlbums.first { $0.id == albumId }?.displayName ?? albumId.uuidString)'에 \(photoIdentifiers.count)장 추가")
-        }
-        try photoDataRepository.markAlbumsGenerated(identifiers: allProcessedIdentifiers)
-        if fullRegenerate { onProgress(1.0) }
-        debugLog("📅 [날짜/지역/카테고리] 완료 — 총 \(String(format: "%.1f", Date().timeIntervalSince(classifyStartedAt)))초")
-    }
-
-    // 지역만 먼저 분류하는 패스 — 완료 표시는 카테고리 패스가 끝난 뒤에 한다
-    private func classifyLocationOnlyCore(fullRegenerate: Bool = false) async throws {
-        debugLog("📍 [지역 전용] 시작")
-        let locationStartedAt = Date()
-        var locationAlbums = try albumDataRepository.fetchAll(from: "location")
-        var locationAlbumPhotoMap: [UUID: [String]] = [:]
-
-        let allTargetPhotos = fullRegenerate
-            ? try photoDataRepository.fetchAllForClassification(limit: Int.max, offset: 0)
-            : try photoDataRepository.fetchAlbumUnclassified(limit: Int.max, offset: 0)
-
-        for pageStart in stride(from: 0, to: allTargetPhotos.count, by: classificationPageSize) {
-            let photos = Array(allTargetPhotos[pageStart..<min(pageStart + classificationPageSize, allTargetPhotos.count)])
-
-            var addressCount: [String: [String]] = [:]
-            for photo in photos {
-                guard let address = photo.address, let (key, addressText) = addressKeyValue(address) else { continue }
-                if !addressText.isEmpty && !addressCount[key, default: []].contains(addressText) {
-                    addressCount[key, default: []].append(addressText)
-                }
-            }
-            for (address, areas) in addressCount {
-                let album = Album(
-                    name: address,
-                    displayName: address,
-                    isAuto: true,
-                    keywords: areas,
-                    photoCount: 0,
-                    from: "location"
-                )
-                if let saved = try albumDataRepository.saveAlbum(album: album) {
-                    locationAlbums.append(saved)
-                }
-            }
-            for album in locationAlbums {
-                let matched = photos
-                    .filter {
-                        if let address = $0.address, let (_, addressText) = addressKeyValue(address) {
-                            return album.keywords.contains(addressText)
-                        }
-                        return false
-                    }
-                    .map { $0.localIdentifier }
-                guard !matched.isEmpty else { continue }
-                locationAlbumPhotoMap[album.id, default: []].append(contentsOf: matched)
-            }
-            debugLog("📍 [지역 전용] \(photos.count)장 처리 — 누적 \(String(format: "%.1f", Date().timeIntervalSince(locationStartedAt)))초")
-        }
-
-        for (albumId, photoIdentifiers) in locationAlbumPhotoMap {
-            try albumDataRepository.addPhotos(albumId: albumId, photoIdentifiers: photoIdentifiers)
-            debugLog("📍 [지역] '\(locationAlbums.first { $0.id == albumId }?.displayName ?? albumId.uuidString)'에 \(photoIdentifiers.count)장 추가")
-        }
-        debugLog("📍 [지역 전용] 완료 — 총 \(String(format: "%.1f", Date().timeIntervalSince(locationStartedAt)))초")
-    }
-
-    // 지역 다음에 도는 카테고리 패스 — 날짜 안전망도 같이 처리하고, 끝나면 분류 완료로 표시한다
-    private func classifyCategoryAndFinalizeCore(fullRegenerate: Bool = false) async throws {
-        debugLog("🏷️ [카테고리] 시작 — fullRegenerate: \(fullRegenerate)")
-        let categoryStartedAt = Date()
-        let ruleCategories: [String: AlbumRule] = try await photoCategoryRepository.fetchRuleCategories()
-
-        // 연도(날짜) 앨범은 분석 시작 때 createDateAlbumsEarly가 전체 사진으로 채워서 여기서는 안 한다
-        var categoryAlbums = try albumDataRepository.fetchAll(from: "category")
-        var categoryAlbumPhotoMap: [UUID: [String]] = [:]
-        var allProcessedIdentifiers: [String] = []
-        var offset = 0
-        var fetchSeconds: TimeInterval = 0
-
-        while true {
-            let fetchStartedAt = Date()
-            let photos = fullRegenerate
-                ? try photoDataRepository.fetchAllForClassification(limit: classificationPageSize, offset: offset)
-                : try photoDataRepository.fetchAlbumUnclassified(limit: classificationPageSize, offset: offset)
-            fetchSeconds += Date().timeIntervalSince(fetchStartedAt)
-            if photos.isEmpty { break }
-
-            // 이미 있는 앨범은 저장 시도(매번 조회)할 필요 없다
-            for (albumName, rule) in ruleCategories where !categoryAlbums.contains(where: { $0.name == albumName }) {
-                let matchedPhotos = photos.filter { matchesRule($0, rule: rule) }
-                guard !matchedPhotos.isEmpty else { continue }
-
-                let album = Album(
-                    name: albumName,
-                    displayName: albumName,
-                    isAuto: true,
-                    photoCount: 0,
-                    from: "category"
-                )
-                if let saved = try albumDataRepository.saveAlbum(album: album) {
-                    categoryAlbums.append(saved)
-                }
-            }
-            for album in categoryAlbums {
-                guard let rule = ruleCategories[album.name] else { continue }
-                let matched = photos
-                    .filter { matchesRule($0, rule: rule) }
-                    .map { $0.localIdentifier }
-                guard !matched.isEmpty else { continue }
-                categoryAlbumPhotoMap[album.id, default: []].append(contentsOf: matched)
-            }
-
-            allProcessedIdentifiers.append(contentsOf: photos.map { $0.localIdentifier })
-            offset += photos.count
-            debugLog("🏷️ [카테고리] 스캔 \(photos.count)장 — 누적 \(String(format: "%.1f", Date().timeIntervalSince(categoryStartedAt)))초")
-        }
-
-        // 앨범마다 한 번에 모아서 쓴다
-        debugLog("🏷️ [카테고리] 스캔 완료(그중 사진+라벨 불러오기 \(String(format: "%.1f", fetchSeconds))초), 앨범에 쓰기 시작 — 카테고리 \(categoryAlbumPhotoMap.count)개 앨범 — 누적 \(String(format: "%.1f", Date().timeIntervalSince(categoryStartedAt)))초")
-        for (albumId, photoIdentifiers) in categoryAlbumPhotoMap {
-            try albumDataRepository.addPhotos(albumId: albumId, photoIdentifiers: photoIdentifiers)
-            debugLog("🏷️ [카테고리] '\(categoryAlbums.first { $0.id == albumId }?.displayName ?? albumId.uuidString)'에 \(photoIdentifiers.count)장 추가")
-        }
-        // 쓰기가 끝난 뒤에 표시 — 중간에 죽으면 다시 처리된다
-        try photoDataRepository.markAlbumsGenerated(identifiers: allProcessedIdentifiers)
-        debugLog("🏷️ [카테고리] 완료 — 총 \(String(format: "%.1f", Date().timeIntervalSince(categoryStartedAt)))초")
+        let scanSeconds = Date().timeIntervalSince(startedAt)
+        try writeAlbumPhotos(albumPhotoMap, albums: albums, logTag: "🏷️ [컬렉션]", onProgress: onProgress)
+        debugLog("🏷️ [컬렉션] 완료 — 고르기 \(String(format: "%.1f", scanSeconds))초 / 총 \(String(format: "%.1f", Date().timeIntervalSince(startedAt)))초")
     }
 
     private func createFaceAlbumsCore(onProgress: @escaping @Sendable (Double) -> Void = { _ in }) async throws {
@@ -707,128 +485,157 @@ public final class DefaultAutoAlbumUseCase: AutoAlbumUseCase {
         debugLog("🐾 [동물 앨범] 완료 — \(String(format: "%.1f", Date().timeIntervalSince(animalStartedAt)))초")
     }
 
-    /// 여행 앨범 생성 — 마지막 여행과 그 이후 사진만 다시 계산(여행 앨범이 없으면 전체)
-    /// onProgress: 홈존 10% / 여행 후보 처리 70% / 앨범 저장 20%
-    private func createTravelAlbumsCore(onProgress: (Double) -> Void = { _ in }) async throws {
-        // 지난 재계산이 도중에 죽었으면 복구 경로로 처리한다
-        if let pendingCheckpoint = try? await userDefaultRepository.fetchTravelAlbumCheckpoint() {
-            try await resumeCrashedTravelAlbumRebuild(anchorDate: pendingCheckpoint.anchorDate)
-            return
+    /// 여행 — 분석하기·재생성 공용. 여행은 늘어나거나 합쳐지기만 하고, 새 사진 때문에 쪼개지거나 지워지지 않는다
+    /// 1) 넣을 사진 확인 → 2) 위치 있는 새 사진이 있으면 위치 사진 전체를 여행 조건으로 묶어 새 사진이 든 묶음만 본다
+    /// → 3) 기존 여행과 기간이 겹치면 그 여행을 늘리고(여러 개면 합침), 아니면 새 여행 → 4) 여행 기간 안의 새 사진(위치 없어도) 넣기
+    /// 재생성은 여행을 지운 뒤 전체 사진을 넘겨서, 모든 묶음이 새 여행이 된다
+    /// onProgress: 홈존 10% / 묶기 70% / 저장 20%
+    /// - Returns: 늘어나거나 새로 생긴 여행 앨범 id — 여행자 연결을 그것만 다시 하도록
+    @discardableResult
+    private func addToTravelAlbums(_ scope: AlbumTargetScope, onProgress: (Double) -> Void = { _ in }) async throws -> Set<UUID> {
+        let startedAt = Date()
+        let targets = try photoDataRepository.fetchAlbumTargets(newOnly: scope == .newPhotos, labels: nil, limit: Int.max, offset: 0)
+        guard !targets.isEmpty else {
+            onProgress(1.0)
+            return []
         }
-
-        let existingTravelAlbums = try albumDataRepository.fetchAll(from: "travel")
-
-        // 끝 날짜가 있는 여행 중 가장 최근 것만 다시 계산한다 — 없으면 전체
-        let sortedByEndDate = existingTravelAlbums
-            .compactMap { album -> (Album, Date)? in album.endDate.map { (album, $0) } }
-            .sorted { $0.1 < $1.1 }
-        let lastTravelAlbum = sortedByEndDate.last?.0
-        // 체크포인트 기준점 — 이번에 안 건드리는 바로 이전 여행의 끝 날짜
-        let safeAnchorForCheckpoint = sortedByEndDate.count >= 2 ? sortedByEndDate[sortedByEndDate.count - 2].1 : nil
-
-        let targetPhotos: [PhotoLocationSnapshot]
-        let albumIdToReplace: UUID?
-
-        if let lastTravelAlbum, let lastEndDate = lastTravelAlbum.endDate {
-            let existingPhotos = try albumDataRepository.fetchPhotos(by: lastTravelAlbum.id)
-            // 마지막 여행 사진과 그 이후 좌표 사진을 같이 다시 묶어서, 이어지는 여행인지 새 여행인지 정한다
-            let newPhotos = try photoDataRepository.fetchHasCoordinators()
-                .filter { $0.createdAt > lastEndDate }
-            guard !newPhotos.isEmpty else {
-                return
-            }
-            targetPhotos = (existingPhotos + newPhotos).map { PhotoLocationSnapshot(from: $0) }
-            albumIdToReplace = lastTravelAlbum.id
-        } else {
-            targetPhotos = try photoDataRepository.fetchHasCoordinators().map { PhotoLocationSnapshot(from: $0) }
-            albumIdToReplace = nil
-        }
-
-        try analyzeIfNeeded()
-
-        let homeZones = try fetchHomeZones()
-        debugLog("🏠 이번 여행 판정에 사용되는 홈존 \(homeZones.count)개")
-        for zone in homeZones {
-            debugLog("   - \(zone.addressDescription(in: targetPhotos)) (분석일: \(zone.analyzedAt))")
-        }
-        onProgress(0.1)
-
-        debugLog("🧳 [여행앨범] 감지 시작 — 대상 사진 \(targetPhotos.count)장")
-        let travelDetectStartedAt = Date()
-        let clusters = try await travelRepository.detect(from: targetPhotos, homeZones: homeZones) { ratio in
-            onProgress(0.1 + 0.7 * ratio)
-        }
-        debugLog("🧳 [여행앨범] 감지 완료 — 클러스터 \(clusters.count)개, \(String(format: "%.1f", Date().timeIntervalSince(travelDetectStartedAt)))초")
-
-        // 사용자가 편집한 마지막 여행은 지우지 않고 새 사진만 더한다
-        if let lastTravelAlbum, let lastEndDate = lastTravelAlbum.endDate, albumIdToReplace != nil,
-           lastTravelAlbum.isRenamed || lastTravelAlbum.coverPhotoManuallySet || lastTravelAlbum.isEdited {
-            try await extendEditedTravelAlbum(lastTravelAlbum, lastEndDate: lastEndDate, clusters: clusters, existingTravelAlbums: existingTravelAlbums)
-            return
-        }
-
-        // 삭제 → 재저장 중 죽으면 다음 실행에서 복구하도록 체크포인트를 남긴다
-        try? await userDefaultRepository.beginTravelAlbumCheckpoint(anchorDate: safeAnchorForCheckpoint)
-
-        if let albumIdToReplace {
-            try albumDataRepository.delete(id: albumIdToReplace)
-        } else {
-            try albumDataRepository.deleteAutoAlbums(by: "travel")
-        }
-
+        let newIds = Set(targets.map(\.localIdentifier))
+        var trips = try albumDataRepository.fetchAll(from: "travel").filter { $0.startDate != nil && $0.endDate != nil }
+        var changedIds = Set<UUID>()
         // 내부 이름 "장소 N"이 기존 앨범과 겹치지 않게 번호를 이어서 매긴다
-        var placeCounts = placeCounts(of: existingTravelAlbums.filter { $0.id != albumIdToReplace })
+        var placeCounts = placeCounts(of: trips)
 
-        try await saveTravelClusters(clusters, placeCounts: &placeCounts) { ratio in
-            onProgress(0.8 + 0.2 * ratio)
+        let hasNewLocated = targets.contains { $0.latitude != nil && $0.longitude != nil }
+        if hasNewLocated {
+            try analyzeIfNeeded()
+            let homeZones = try fetchHomeZones()
+            // 이어지는 여행·주변 사진까지 같은 규칙으로 보려고 위치 사진 전체를 묶는다(묶기 자체는 빠르다)
+            let located = try photoDataRepository.fetchHasCoordinators().map { PhotoLocationSnapshot(from: $0) }
+            debugLog("🏠 이번 여행 판정에 사용되는 홈존 \(homeZones.count)개")
+            onProgress(0.1)
+
+            let clusters = try await travelRepository.detect(from: located, homeZones: homeZones) { ratio in
+                onProgress(0.1 + 0.7 * ratio)
+            }
+            let affected = clusters
+                .filter { cluster in cluster.photos.contains { newIds.contains($0.localIdentifier) } }
+                .sorted { $0.startDate < $1.startDate }
+            debugLog("🧳 [여행앨범] 위치 사진 \(located.count)장 → 묶음 \(clusters.count)개 중 새 사진이 든 묶음 \(affected.count)개")
+
+            for (index, cluster) in affected.enumerated() {
+                defer { onProgress(0.8 + 0.2 * Double(index + 1) / Double(affected.count)) }
+                let overlapping = trips.filter { $0.startDate! <= cluster.endDate && cluster.startDate <= $0.endDate! }
+                if overlapping.isEmpty {
+                    if let saved = try saveNewTrip(cluster, placeCounts: &placeCounts) {
+                        trips.append(saved)
+                        changedIds.insert(saved.id)
+                    }
+                } else {
+                    let kept = try growTrip(overlapping, toCover: cluster)
+                    trips.removeAll { trip in overlapping.contains { $0.id == trip.id } }
+                    trips.append(kept)
+                    changedIds.insert(kept.id)
+                }
+            }
+        }
+
+        // 여행 기간 안에 찍힌 새 사진은 위치가 없어도 넣는다(재생성에서 기간 사진을 다 넣는 것과 같게) — 이미 든 사진은 addPhotos가 거른다
+        for trip in trips {
+            let inRange = targets
+                .filter { $0.createdAt >= trip.startDate! && $0.createdAt <= trip.endDate! }
+                .map(\.localIdentifier)
+            guard !inRange.isEmpty else { continue }
+            try albumDataRepository.addPhotos(albumId: trip.id, photoIdentifiers: inRange)
+            changedIds.insert(trip.id)
         }
 
         try albumDataRepository.syncAlbums()
-        try? await userDefaultRepository.clearTravelAlbumCheckpoint()
+        debugLog("🧳 [여행앨범] 완료 — 바뀐 여행 \(changedIds.count)개, \(String(format: "%.1f", Date().timeIntervalSince(startedAt)))초")
+        return changedIds
     }
 
-    /// 여행 재계산이 도중에 죽었을 때 — 기준 날짜 이후 앨범을 지우고 그 구간을 다시 계산한다
-    private func resumeCrashedTravelAlbumRebuild(anchorDate: Date?) async throws {
-        let existingTravelAlbums = try albumDataRepository.fetchAll(from: "travel")
-        for album in existingTravelAlbums {
-            let endDate = album.endDate ?? .distantPast
-            guard anchorDate == nil || endDate > anchorDate! else { continue }
-            try albumDataRepository.delete(id: album.id)
-        }
+    /// 겹치는 기존 여행들을 묶음 기간까지 늘린다 — 여러 개면 이름을 직접 바꾼 여행(없으면 가장 이른 여행)에 합친다
+    /// 원래 기간 안의 예전 사진은 다시 넣지 않는다(사용자가 뺀 사진을 되살리지 않게) — 그 안의 새 사진은 호출하는 쪽이 넣는다
+    private func growTrip(_ overlapping: [Album], toCover cluster: TravelCluster) throws -> Album {
+        let byStart = overlapping.sorted { $0.startDate! < $1.startDate! }
+        let kept = byStart.first(where: { $0.isRenamed }) ?? byStart[0]
+        let absorbed = byStart.filter { $0.id != kept.id }
 
-        let targetPhotos: [PhotoLocationSnapshot]
-        if let anchorDate {
-            let photosAfterAnchor = try photoDataRepository.fetchHasCoordinators()
-                .filter { $0.createdAt > anchorDate }
-            guard !photosAfterAnchor.isEmpty else {
-                try? await userDefaultRepository.clearTravelAlbumCheckpoint()
-                return
+        let newStart = min(byStart[0].startDate!, cluster.startDate)
+        let newEnd = max(byStart.map { $0.endDate! }.max()!, cluster.endDate)
+
+        // 원래 기간들(겹치면 하나로) 밖으로 새로 덮이는 구간의 사진 — 위치 유무 상관없이
+        var covered: [(start: Date, end: Date)] = []
+        for trip in byStart {
+            if let last = covered.last, trip.startDate! <= last.end {
+                covered[covered.count - 1].end = max(last.end, trip.endDate!)
+            } else {
+                covered.append((trip.startDate!, trip.endDate!))
             }
-            targetPhotos = photosAfterAnchor.map { PhotoLocationSnapshot(from: $0) }
-        } else {
-            targetPhotos = try photoDataRepository.fetchHasCoordinators().map { PhotoLocationSnapshot(from: $0) }
+        }
+        var addIds = Set<String>()
+        if newStart < covered[0].start {
+            addIds.formUnion(try photoDataRepository.fetchPhotoIdentifiers(from: newStart, to: covered[0].start.addingTimeInterval(-0.001)))
+        }
+        for (before, after) in zip(covered, covered.dropFirst()) {
+            addIds.formUnion(try photoDataRepository.fetchPhotoIdentifiers(after: before.end, through: after.start.addingTimeInterval(-0.001)))
+        }
+        if let lastCovered = covered.last, newEnd > lastCovered.end {
+            addIds.formUnion(try photoDataRepository.fetchPhotoIdentifiers(after: lastCovered.end, through: newEnd))
+        }
+        // 합쳐지는 여행의 사진은 지금 들어 있는 그대로 옮긴다
+        let absorbedPhotos = try albumDataRepository.fetchPhotoIdentifiersByAlbum(ids: absorbed.map(\.id))
+        addIds.formUnion(absorbedPhotos.values.flatMap { $0 })
+
+        if !addIds.isEmpty {
+            try albumDataRepository.addPhotos(albumId: kept.id, photoIdentifiers: Array(addIds))
+        }
+        for trip in absorbed {
+            debugLog("🔀 [여행앨범] '\(trip.displayName)' → '\(kept.displayName)'에 합침")
+            try albumDataRepository.delete(id: trip.id)
         }
 
-        try analyzeIfNeeded()
-        let homeZones = try fetchHomeZones()
-        debugLog("🏠 [여행 앨범 복구] 이번 여행 판정에 사용되는 홈존 \(homeZones.count)개")
-
-        debugLog("🧳 [여행앨범] 감지 시작 — 대상 사진 \(targetPhotos.count)장")
-        let travelDetectStartedAt = Date()
-        let clusters = try await travelRepository.detect(from: targetPhotos, homeZones: homeZones)
-        debugLog("🧳 [여행앨범] 감지 완료 — 클러스터 \(clusters.count)개, \(String(format: "%.1f", Date().timeIntervalSince(travelDetectStartedAt)))초")
-
-        // 기준 날짜 이전 앨범들의 "장소 N" 번호만 이어받는다
-        let remainingAlbums = existingTravelAlbums.filter { album in
-            guard let anchorDate else { return false }
-            return (album.endDate ?? .distantPast) <= anchorDate
+        guard var updated = try albumDataRepository.fetchAlbum(id: kept.id) else { return kept }
+        // 이름을 직접 안 바꿨으면 늘어난 기간에 맞춰 "나들이"/"여행"만 다시 정한다
+        if !updated.isRenamed, let start = updated.startDate, let end = updated.endDate,
+           let lastSpaceIndex = updated.name.lastIndex(of: " ") {
+            updated.displayName = TravelAlbumNaming.displayName(place: String(updated.name[..<lastSpaceIndex]), startDate: start, endDate: end)
+            try albumDataRepository.updateAlbum(album: updated)
         }
-        var placeCounts = placeCounts(of: remainingAlbums)
+        debugLog("🧳 [여행앨범] '\(updated.displayName)' 늘림 — +\(addIds.count)장 후보")
+        return updated
+    }
 
-        try await saveTravelClusters(clusters, placeCounts: &placeCounts)
+    /// 묶음 하나를 새 여행 앨범으로 저장 — 3시간 이하 나들이는 만들지 않는다
+    private func saveNewTrip(_ cluster: TravelCluster, placeCounts: inout [String: Int]) throws -> Album? {
+        // 하루짜리는 "나들이"
+        let isSingleDay = Calendar.current.isDate(cluster.startDate, inSameDayAs: cluster.endDate)
+        let duration = cluster.endDate.timeIntervalSince(cluster.startDate)
+        if isSingleDay && duration <= 3 * 60 * 60 {
+            return nil
+        }
 
-        try albumDataRepository.syncAlbums()
-        try? await userDefaultRepository.clearTravelAlbumCheckpoint()
+        let place = TravelAlbumNaming.cleanAreaName(cluster.address, isoCode: cluster.isoCountryCode)
+        let currentCount = placeCounts[place, default: 0]
+        placeCounts[place] = currentCount + 1
+
+        let album = Album(
+            name: "\(place) \(currentCount)",
+            displayName: TravelAlbumNaming.displayName(place: place, startDate: cluster.startDate, endDate: cluster.endDate),
+            startDate: cluster.startDate,
+            endDate: cluster.endDate,
+            isAuto: true,
+            coverPhotoIdentifier: cluster.photos.first?.localIdentifier,
+            photoCount: cluster.photos.count,
+            from: "travel"
+        )
+        guard let saved = try albumDataRepository.saveAlbum(album: album, returnExist: true) else { return nil }
+        // 여행 기간 안의 사진은 좌표가 없어도 같이 넣는다
+        let periodIds = try photoDataRepository.fetchPhotoIdentifiers(from: cluster.startDate, to: cluster.endDate)
+        let allIdentifiers = Set(cluster.photos.map { $0.localIdentifier }).union(periodIds)
+        try albumDataRepository.addPhotos(albumId: saved.id, photoIdentifiers: Array(allIdentifiers))
+        debugLog("🧳 [여행앨범] 새 여행 '\(saved.displayName)' — \(allIdentifiers.count)장")
+        return saved
     }
 
     /// 여행 앨범 내부 이름 "장소 N"에서 장소별 다음 번호를 뽑는다 — 새 앨범 이름이 기존 앨범과 겹치지 않게
@@ -843,85 +650,10 @@ public final class DefaultAutoAlbumUseCase: AutoAlbumUseCase {
         return placeCounts
     }
 
-    /// 편집된 마지막 여행 앨범 유지 — 이어지는 여행이면 끝 날짜 이후 사진만 더하고, 새 사진만 있으면 새 여행으로 저장
-    private func extendEditedTravelAlbum(_ album: Album, lastEndDate: Date, clusters: [TravelCluster], existingTravelAlbums: [Album]) async throws {
-        let albumPhotoIds = try albumDataRepository.fetchPhotoIdentifiersByAlbum(ids: [album.id])[album.id] ?? []
-        var newTripClusters: [TravelCluster] = []
-
-        for cluster in clusters {
-            guard cluster.photos.contains(where: { albumPhotoIds.contains($0.localIdentifier) }) else {
-                newTripClusters.append(cluster)
-                continue
-            }
-            // 좌표 없는 사진도 기간 안이면 같이 넣는다
-            let periodIds = try photoDataRepository.fetchPhotoIdentifiers(after: lastEndDate, through: cluster.endDate)
-            let addedIds = Set(cluster.photos.filter { $0.createdAt > lastEndDate }.map { $0.localIdentifier })
-                .union(periodIds)
-            guard !addedIds.isEmpty else { continue }
-            try albumDataRepository.addPhotos(albumId: album.id, photoIdentifiers: Array(addedIds))
-
-            // 이름을 직접 안 바꿨으면 늘어난 기간에 맞춰 "나들이"/"여행"만 다시 정한다
-            if !album.isRenamed,
-               var updated = try albumDataRepository.fetchAlbum(id: album.id),
-               let start = updated.startDate, let end = updated.endDate,
-               let lastSpaceIndex = album.name.lastIndex(of: " ") {
-                updated.displayName = TravelAlbumNaming.displayName(place: String(album.name[..<lastSpaceIndex]), startDate: start, endDate: end)
-                try albumDataRepository.updateAlbum(album: updated)
-            }
-        }
-
-        var placeCounts = placeCounts(of: existingTravelAlbums)
-        try await saveTravelClusters(newTripClusters, placeCounts: &placeCounts)
-        try albumDataRepository.syncAlbums()
-    }
-
-    /// 클러스터 결과를 여행 앨범으로 저장 — 정상 경로와 복구 경로가 같이 쓴다
-    private func saveTravelClusters(
-        _ clusters: [TravelCluster],
-        placeCounts: inout [String: Int],
-        onProgress: (Double) -> Void = { _ in }
-    ) async throws {
-        for (index, cluster) in clusters.enumerated() {
-            defer { onProgress(Double(index + 1) / Double(clusters.count)) }
-            // 하루짜리는 "나들이"
-            let isSingleDay = Calendar.current.isDate(cluster.startDate, inSameDayAs: cluster.endDate)
-            let duration = cluster.endDate.timeIntervalSince(cluster.startDate)
-            // 3시간 이하 나들이는 건너뛴다
-            if isSingleDay && duration <= 3 * 60 * 60 {
-                continue
-            }
-
-            let place = TravelAlbumNaming.cleanAreaName(cluster.address, isoCode: cluster.isoCountryCode)
-
-            let currentCount = placeCounts[place, default: 0]
-            let albumName = "\(place) \(currentCount)"
-            placeCounts[place] = currentCount + 1
-
-            let displayName = TravelAlbumNaming.displayName(place: place, startDate: cluster.startDate, endDate: cluster.endDate)
-
-            let album = Album(
-                name: albumName,
-                displayName: displayName,
-                startDate: cluster.startDate,
-                endDate: cluster.endDate,
-                isAuto: true,
-                coverPhotoIdentifier: cluster.photos.first?.localIdentifier,
-                photoCount: cluster.photos.count,
-                from: "travel"
-            )
-            if let saved = try albumDataRepository.saveAlbum(album: album, returnExist: true) {
-                // 여행 기간 안의 사진은 좌표가 없어도 같이 넣는다
-                let coordinatedIdentifiers = Set(cluster.photos.map { $0.localIdentifier })
-                let periodIds = try photoDataRepository.fetchPhotoIdentifiers(from: cluster.startDate, to: cluster.endDate)
-                let allIdentifiers = coordinatedIdentifiers.union(periodIds)
-                try albumDataRepository.addPhotos(albumId: saved.id, photoIdentifiers: Array(allIdentifiers))
-            }
-        }
-    }
-
     /// 여행 앨범마다 함께 찍힌 얼굴/동물 앨범을 다시 계산해서 덮어쓴다 — 여러 번 불러도 안전
-    private func linkTravelersToTravelAlbumsCore(onProgress: (Double) -> Void = { _ in }) async throws {
-        let travelAlbums = try albumDataRepository.fetchAll(from: "travel")
+    /// onlyAlbumIds: 이 여행들만 다시 연결(분석하기에서 바뀐 여행) — nil이면 전부
+    private func linkTravelersToTravelAlbumsCore(onlyAlbumIds: Set<UUID>? = nil, onProgress: (Double) -> Void = { _ in }) async throws {
+        let travelAlbums = try albumDataRepository.fetchAll(from: "travel").filter { onlyAlbumIds?.contains($0.id) ?? true }
         guard !travelAlbums.isEmpty else {
             debugLog("🔗 [여행자 연결] 대상 여행 앨범 없음")
             onProgress(1.0)
@@ -954,32 +686,21 @@ public final class DefaultAutoAlbumUseCase: AutoAlbumUseCase {
         debugLog("🔗 [여행자 연결] 완료 — \(String(format: "%.1f", Date().timeIntervalSince(linkStartedAt)))초")
     }
 
-    private func createSimilarAlbumsCore(
-        from photos: [Photo],
-        onProgress: @escaping @Sendable (Double) -> Void = { _ in }
-    ) async throws {
-        try self.albumDataRepository.deleteAutoAlbums(by: "similar")
-        let similarAlbum = try albumDataRepository.fetchAll(from: "similar")
-        try await similarRepository.clusterAndSaveAlbums(photos: photos, existingAlbums: similarAlbum, onProgress: onProgress)
-        try albumDataRepository.syncAlbums()
-    }
-
-    // 분석하기용 증분 버전 — 아직 비교 안 한 새 사진만 시간 윈도우 안에서 비교한다
-    // fullRegenerate면 비교 완료 표시를 무시하고 전체를 다시 비교한다
+    // 비슷한 사진 — 분석하기는 아직 비교 안 한 새 사진만, 재생성(fullRegenerate)은 앨범을 지운 뒤 전체 사진을 같은 함수로 비교한다
     private func updateSimilarAlbumsIncrementalCore(
         fullRegenerate: Bool = false,
         onProgress: @escaping @Sendable (Double) -> Void = { _ in }
     ) async throws {
-        let allPhotos = try photoDataRepository.fetchPhotos()
-        let newPhotos = fullRegenerate ? allPhotos : try photoDataRepository.fetchSimilarUnchecked()
+        // 새 사진부터 확인한다 — 이웃 사진은 저장소가 새 사진 주변 시간대만 읽는다
+        let newPhotos = fullRegenerate ? try photoDataRepository.fetchPhotos() : try photoDataRepository.fetchSimilarUnchecked()
         guard !newPhotos.isEmpty else {
             debugLog("🪞 [비슷한 사진] 대상 없음")
             return
         }
-        debugLog("🪞 [비슷한 사진] 시작 — 대상 \(newPhotos.count)장 / 전체 \(allPhotos.count)장")
+        debugLog("🪞 [비슷한 사진] 시작 — 대상 \(newPhotos.count)장")
         let similarStartedAt = Date()
 
-        try await similarRepository.clusterNewPhotos(newPhotos: newPhotos, allPhotos: allPhotos, onProgress: onProgress)
+        try await similarRepository.clusterNewPhotos(newPhotos: newPhotos, onProgress: onProgress)
         try photoDataRepository.markSimilarChecked(identifiers: newPhotos.map { $0.localIdentifier })
         debugLog("🪞 [비슷한 사진] 완료 — \(String(format: "%.1f", Date().timeIntervalSince(similarStartedAt)))초")
     }

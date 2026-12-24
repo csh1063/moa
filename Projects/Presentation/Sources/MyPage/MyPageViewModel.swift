@@ -13,6 +13,8 @@ import UIKit
 
 enum MyPageViewModelAction {
     case move(MyCellData)
+    /// 테스트용 — 미분석 사진이 왜 분석이 안 됐는지 직접 본다
+    case showUnanalyzedPhotos([Photo])
 }
 
 final class MyPageViewModel: BaseViewModel {
@@ -96,7 +98,12 @@ final class MyPageViewModel: BaseViewModel {
             tabbarViewModel.send(.clear)
         case let .selectItem(data):
             switch data.type {
-            case .allLibraryPhoto, .allPhoto, .unanalysisPhoto, .analyzedDate: break
+            case .unanalysisPhoto:
+                #if DEBUG
+                guard let photos = try? await myPageUseCase.unanalyzedPhotos(), !photos.isEmpty else { return }
+                onAction?(.showUnanalyzedPhotos(photos))
+                #endif
+            case .allLibraryPhoto, .allPhoto, .analyzedDate: break
             case .analysis: tabbarViewModel.send(.analysis)
             case .libraryImport: tabbarViewModel.send(.importLibraryAlbum)
             case .reAutoAlbum: tabbarViewModel.send(.reAutoAlbum)

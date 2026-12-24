@@ -69,8 +69,6 @@
 		D0361B33286CE7C84AB9B6D2 /* PhotoLibraryUseCase.swift in Sources */ = {isa = PBXBuildFile; fileRef = B6E622A066C4FB9C9D7D2D5B /* PhotoLibraryUseCase.swift */; };
 		D0CFA3C4CD796320B80C67FC /* AddressGrouping.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC91AAB0F1FF5DB1CDA7308B /* AddressGrouping.swift */; };
 		D2F69AB387701398AE80A778 /* HomeZone.swift in Sources */ = {isa = PBXBuildFile; fileRef = CFD0FE4BE7C0FCFB522467A4 /* HomeZone.swift */; };
-		DE10F6654AEF3E14A2CB5387 /* ClusterMatchingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 17F031D01886CFAB2EBDAE10 /* ClusterMatchingTests.swift */; };
-		E8C29634614A183D0C60A4FD /* ClusterMatching.swift in Sources */ = {isa = PBXBuildFile; fileRef = ADB51524A7E802B72FF005C7 /* ClusterMatching.swift */; };
 		E8F50B837DAE2D6DCFAA644D /* GeoRepository.swift in Sources */ = {isa = PBXBuildFile; fileRef = 070EF8A7FC77D8F70307E3AC /* GeoRepository.swift */; };
 		EA587A92A5855CD22A768352 /* Domain.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = FD49F277B86481D3D105FAC8 /* Domain.framework */; };
 		EB2286863FE05AFFCEE76B24 /* ImageData.swift in Sources */ = {isa = PBXBuildFile; fileRef = 214DE82FF09DA12FCF005DBB /* ImageData.swift */; };
@@ -123,7 +121,6 @@
 		13B370540F74BEBD1B93B8B0 /* AlbumRule.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AlbumRule.swift; sourceTree = "<group>"; };
 		16D2FD8E68D8964420AE7D71 /* LibraryAlbumImportUseCase.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryAlbumImportUseCase.swift; sourceTree = "<group>"; };
 		17AFAC4EA9E727ECF94BCFF6 /* FeaturePrintError.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FeaturePrintError.swift; sourceTree = "<group>"; };
-		17F031D01886CFAB2EBDAE10 /* ClusterMatchingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClusterMatchingTests.swift; sourceTree = "<group>"; };
 		1A738BCE2F1F1AEF9C6F0BB0 /* PhotoDataRepository.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhotoDataRepository.swift; sourceTree = "<group>"; };
 		1E4810BC6CD703E38651BEE3 /* PhotoMapCluster.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhotoMapCluster.swift; sourceTree = "<group>"; };
 		1FBDB9057ABC5A6E261F9D7D /* FaceClusterSummary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FaceClusterSummary.swift; sourceTree = "<group>"; };
@@ -167,7 +164,6 @@
 		A6BE7CC91C7946F2CCC13A49 /* PhotoLabel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhotoLabel.swift; sourceTree = "<group>"; };
 		A8463652A39A5D1B60C28F95 /* TravelAlbumNaming.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TravelAlbumNaming.swift; sourceTree = "<group>"; };
 		A987E88C68D86C6D95BCCC82 /* HomeZoneRepository.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeZoneRepository.swift; sourceTree = "<group>"; };
-		ADB51524A7E802B72FF005C7 /* ClusterMatching.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClusterMatching.swift; sourceTree = "<group>"; };
 		B2C2A536EEEC26797464F5D4 /* Album.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Album.swift; sourceTree = "<group>"; };
 		B6E622A066C4FB9C9D7D2D5B /* PhotoLibraryUseCase.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhotoLibraryUseCase.swift; sourceTree = "<group>"; };
 		B72C80F38CF21FFE7A5C8951 /* TravelCluster.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TravelCluster.swift; sourceTree = "<group>"; };
@@ -275,7 +271,6 @@
 				8759FD13117F56AB59B133A4 /* AlbumUseCase.swift */,
 				212EC395A2A5E67F89B7A386 /* AppVersionCheckUseCase.swift */,
 				58A5920CFCFF37D613BE5F82 /* AutoAlbumUseCase.swift */,
-				ADB51524A7E802B72FF005C7 /* ClusterMatching.swift */,
 				75B2098F06894D2923C4E7A6 /* FeedbackUseCase.swift */,
 				CD8347E58521EDF6023E81CB /* FrequentPlaceUseCase.swift */,
 				C8427EE72A3B82042619ABF7 /* HomeZoneDetection.swift */,
@@ -309,7 +304,6 @@
 		80F9B11F810562AE87828A4E /* Tests */ = {
 			isa = PBXGroup;
 			children = (
-				17F031D01886CFAB2EBDAE10 /* ClusterMatchingTests.swift */,
 				A5A0066F428AEA1399B15C89 /* HomeZoneDetectionTests.swift */,
 			);
 			path = Tests;
@@ -524,7 +518,6 @@
 				425A627FD92E23079A69D073 /* AlbumUseCase.swift in Sources */,
 				313C2C847B6E9E655A9B36A9 /* AppVersionCheckUseCase.swift in Sources */,
 				FD08AFA98171E3BA250B86F4 /* AutoAlbumUseCase.swift in Sources */,
-				E8C29634614A183D0C60A4FD /* ClusterMatching.swift in Sources */,
 				CFC0C894E6061039CB64D6A1 /* FeedbackUseCase.swift in Sources */,
 				5D4EA1DFA4EE90C574844E13 /* FrequentPlaceUseCase.swift in Sources */,
 				68DFCD709E8501A5F546CA6F /* HomeZoneDetection.swift in Sources */,
@@ -550,7 +543,6 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				DE10F6654AEF3E14A2CB5387 /* ClusterMatchingTests.swift in Sources */,
 				9E69783A16F1E0E9F2CD58B0 /* HomeZoneDetectionTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

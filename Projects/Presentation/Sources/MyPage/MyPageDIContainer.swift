@@ -68,6 +68,21 @@ public final class MyPageDIContainer {
         )
     }
 
+    /// 미분석 사진 목록 — 앨범 상세 화면을 바탕 앨범 없이 띄운다(보기·공유만)
+    func makeUnanalyzedPhotosDIContainer(photos: [Photo]) -> AlbumDetailDIContainer {
+        AlbumDetailDIContainer(
+            source: .filtered(title: "미분석 사진", photos: photos, sourceAlbumId: nil),
+            photoLibraryRepository: appDIContainer.photoLibraryRepository,
+            albumDataRepository: appDIContainer.albumDataRepository,
+            labelRepository: appDIContainer.photoLabelDataRepository,
+            faceClusterRepository: appDIContainer.faceClusterRepository,
+            animalClusterRepository: appDIContainer.animalClusterRepository,
+            photoDataRepository: appDIContainer.photoDataRepository,
+            travelRepository: appDIContainer.travelRepository,
+            isSelectMode: false
+        )
+    }
+
     func makePhotoTestDIContainer() -> PhotoTestDIContainer {
         PhotoTestDIContainer(
             photoDataRepository: appDIContainer.photoDataRepository,

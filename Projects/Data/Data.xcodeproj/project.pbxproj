@@ -73,6 +73,7 @@
 		B5A3754A0C97B4B4F6603D4F /* PermissionService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5070A6753C1BF6C98B7913FC /* PermissionService.swift */; };
 		BB71F86F30B41768151215F2 /* DefaultTravelDetectionRepository.swift in Sources */ = {isa = PBXBuildFile; fileRef = 74C0ACB764FFF7C6658FB239 /* DefaultTravelDetectionRepository.swift */; };
 		C03DB2B689068BE6433184F8 /* HomeZoneEntity.swift in Sources */ = {isa = PBXBuildFile; fileRef = DEFF1B7BD3B9906178E054AD /* HomeZoneEntity.swift */; };
+		C0841F7213ECCF463C62C612 /* ModelWriter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 326D9CF3B9D2E8FC9137F12B /* ModelWriter.swift */; };
 		C5E3901016A28982EE6D8EC0 /* PhotoLibararyService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 69864E8955090C5B3C4E7CF2 /* PhotoLibararyService.swift */; };
 		C99A8E1D02DE967288404002 /* ServerType.swift in Sources */ = {isa = PBXBuildFile; fileRef = BA755235187FDC8A07A62C3C /* ServerType.swift */; };
 		CA93FDB8808153302B4A5DFB /* ClusterBlacklistEntity.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5344C50DA80E761F09B49D0 /* ClusterBlacklistEntity.swift */; };
@@ -118,6 +119,7 @@
 		22D00CECFC40ACA66E15A488 /* UserDefaultsKey.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UserDefaultsKey.swift; sourceTree = "<group>"; };
 		297DF278511C5FA77DE08170 /* AdaFace_IR50.mlpackage */ = {isa = PBXFileReference; path = AdaFace_IR50.mlpackage; sourceTree = "<group>"; };
 		29EF029A6B30807D731688F4 /* KeychainService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeychainService.swift; sourceTree = "<group>"; };
+		326D9CF3B9D2E8FC9137F12B /* ModelWriter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModelWriter.swift; sourceTree = "<group>"; };
 		34FC610C922DCAAD54F6B871 /* GeocoderService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GeocoderService.swift; sourceTree = "<group>"; };
 		35D810417D088186C5EF9D88 /* AlbumEntity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AlbumEntity.swift; sourceTree = "<group>"; };
 		391D9EF4E53B02B4BB2BD961 /* NetworkService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NetworkService.swift; sourceTree = "<group>"; };
@@ -298,6 +300,7 @@
 				DEFF1B7BD3B9906178E054AD /* HomeZoneEntity.swift */,
 				459DC6E74B0FFED9987F1B4B /* MoaSchema.swift */,
 				45B50EA33B6D758ECC5CAE94 /* MoaSchemaMigrationPlan.swift */,
+				326D9CF3B9D2E8FC9137F12B /* ModelWriter.swift */,
 				5100ECC54324143D15048B08 /* PhotoEntity.swift */,
 				1E0A1E65D202F027E3B90C53 /* PhotoLabelEntity.swift */,
 			);
@@ -565,6 +568,7 @@
 				C03DB2B689068BE6433184F8 /* HomeZoneEntity.swift in Sources */,
 				0599293CB23CF9741B3EC12F /* MoaSchema.swift in Sources */,
 				36394FAD34C4126494F89E32 /* MoaSchemaMigrationPlan.swift in Sources */,
+				C0841F7213ECCF463C62C612 /* ModelWriter.swift in Sources */,
 				F074A0B6E299B688A708BF0F /* PhotoEntity.swift in Sources */,
 				5EB8A1828974A3F453455321 /* PhotoLabelEntity.swift in Sources */,
 			);

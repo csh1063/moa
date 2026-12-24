@@ -26,51 +26,55 @@ public final class DefaultHomeZoneRepository: HomeZoneRepository {
     }
 
     public func replaceAutoHomeZones(_ zones: [HomeZone]) throws {
-        let context = ModelContext(container)
-        try context.delete(model: HomeZoneEntity.self, where: #Predicate { $0.isManual == false })
-        for zone in zones {
+        try ModelWriter.write(container) { context in
+            try context.delete(model: HomeZoneEntity.self, where: #Predicate { $0.isManual == false })
+            for zone in zones {
+                context.insert(HomeZoneEntity(
+                    id: zone.id,
+                    latitude: zone.latitude,
+                    longitude: zone.longitude,
+                    analyzedAt: zone.analyzedAt,
+                    address: zone.address
+                ))
+            }
+            try context.save()
+        }
+    }
+
+    public func addManualHomeZone(_ zone: HomeZone) throws {
+        try ModelWriter.write(container) { context in
             context.insert(HomeZoneEntity(
                 id: zone.id,
                 latitude: zone.latitude,
                 longitude: zone.longitude,
                 analyzedAt: zone.analyzedAt,
+                isManual: true,
+                title: zone.title,
                 address: zone.address
             ))
+            try context.save()
         }
-        try context.save()
-    }
-
-    public func addManualHomeZone(_ zone: HomeZone) throws {
-        let context = ModelContext(container)
-        context.insert(HomeZoneEntity(
-            id: zone.id,
-            latitude: zone.latitude,
-            longitude: zone.longitude,
-            analyzedAt: zone.analyzedAt,
-            isManual: true,
-            title: zone.title,
-            address: zone.address
-        ))
-        try context.save()
     }
 
     public func updateHomeZone(_ zone: HomeZone) throws {
-        let context = ModelContext(container)
-        let id = zone.id
-        var descriptor = FetchDescriptor<HomeZoneEntity>(predicate: #Predicate { $0.id == id })
-        descriptor.fetchLimit = 1
-        guard let entity = try context.fetch(descriptor).first else { return }
-        entity.latitude = zone.latitude
-        entity.longitude = zone.longitude
-        entity.isManual = zone.isManual
-        entity.title = zone.title
-        entity.address = zone.address
-        try context.save()
+        try ModelWriter.write(container) { context in
+            let id = zone.id
+            var descriptor = FetchDescriptor<HomeZoneEntity>(predicate: #Predicate { $0.id == id })
+            descriptor.fetchLimit = 1
+            guard let entity = try context.fetch(descriptor).first else { return }
+            entity.latitude = zone.latitude
+            entity.longitude = zone.longitude
+            entity.isManual = zone.isManual
+            entity.title = zone.title
+            entity.address = zone.address
+            try context.save()
+        }
     }
 
     public func deleteHomeZone(id: UUID) throws {
-        let context = ModelContext(container)
-        try context.delete(model: HomeZoneEntity.self, where: #Predicate { $0.id == id })
-        try context.save()
+        try ModelWriter.write(container) { context in
+            try context.delete(model: HomeZoneEntity.self, where: #Predicate { $0.id == id })
+            try context.save()
+        }
     }
 }

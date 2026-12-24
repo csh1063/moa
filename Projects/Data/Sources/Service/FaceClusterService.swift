@@ -16,6 +16,8 @@ import UIKit
 public final class FaceClusterService {
 
     private let engine = ClusteringEngine<FaceEmbedding>(config: .faceDefault, logTag: "FaceClusterService")
+    /// 새 얼굴을 기존 인물 묶음 대표값에 붙일 때 기준 — 묶을 때 쓰는 유사도와 같은 값
+    public static let similarityThreshold = ClusteringConfig.faceDefault.similarityThreshold
 
     private let libraryService: PhotoLibraryService
 

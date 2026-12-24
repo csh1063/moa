@@ -30,189 +30,38 @@ public final class DefaultSimilarPhotoClusterRepository: SimilarPhotoClusterRepo
         self.container = container
     }
 
-    /// 전체 재계산 — 시간 윈도우 안에서 특징벡터 거리로 묶고(Union-Find), 그룹 centroid로 한 번 더 병합한 뒤 앨범으로 저장한다
-    public func clusterAndSaveAlbums(
-        photos: [Photo],
-        existingAlbums: [Album],
-        onProgress: @escaping @Sendable (Double) -> Void
-    ) async throws {
-        guard !photos.isEmpty else {
-            debugLog("⚠️ [SimilarPhoto] 처리할 데이터 없음")
-            return
-        }
-
-        let context = ModelContext(container)
-        let sorted = photos.sorted { $0.createdAt < $1.createdAt }
-
-        // 1. Union-Find
-        var parent: [String: String] = Dictionary(
-            uniqueKeysWithValues: sorted.map { ($0.localIdentifier, $0.localIdentifier) }
-        )
-
-        func find(_ x: String) -> String {
-            var x = x
-            while parent[x] != x {
-                parent[x] = parent[parent[x]!]!
-                x = parent[x]!
-            }
-            return x
-        }
-
-        func union(_ x: String, _ y: String) {
-            let rx = find(x), ry = find(y)
-            if rx != ry { parent[rx] = ry }
-        }
-
-        // 2. 슬라이딩 윈도우 — 특징벡터는 미리 동시에 뽑아 두고(allVectors, centroid 계산에도 재사용) 여기서는 비교만 한다
-        let windowSeconds = timeWindowMinutes * 60
-        let allVectors = await extractVectors(for: sorted, windowSeconds: windowSeconds, onProgress: onProgress)
-        var windowStart = 0
-        for i in 0..<sorted.count {
-            let iPhoto = sorted[i]
-            while sorted[i].createdAt.timeIntervalSince(sorted[windowStart].createdAt) > windowSeconds {
-                windowStart += 1
-            }
-            guard windowStart < i else { continue }
-            let windowSize = i - windowStart + 1
-            guard windowSize >= minSimilarCount else { continue }
-            guard let iVec = allVectors[iPhoto.localIdentifier] else { continue }
-
-            for j in windowStart..<i {
-                let jPhoto = sorted[j]
-                guard let jVec = allVectors[jPhoto.localIdentifier] else { continue }
-                if euclideanDistance(iVec, jVec) < threshold {
-                    union(iPhoto.localIdentifier, jPhoto.localIdentifier)
-                }
-            }
-        }
-
-        // 3. 1차 그룹핑 (minSimilarCount 이상만)
-        var rawGroups: [String: [Photo]] = [:]
-        for photo in sorted {
-            let root = find(photo.localIdentifier)
-            rawGroups[root, default: []].append(photo)
-        }
-        let candidateGroups = rawGroups.filter { $0.value.count >= minSimilarCount }
-        debugLog("📊 [SimilarPhoto] 1차 그룹 \(candidateGroups.count)개 (윈도우 내)")
-
-        // 4. centroid 기반 그룹 간 재병합 (시간 제약 없음)
-        //    윈도우 경계나 체인 중간의 애매한 사진 때문에 같은 장면이 여러 그룹으로
-        //    쪼개졌을 때, 그룹 대표 벡터끼리 다시 비교해서 합쳐준다.
-        let groupKeys = Array(candidateGroups.keys)
-        var centroids: [String: [Float]] = [:]
-
-        for key in groupKeys {
-            let vectorsInGroup = candidateGroups[key]!.compactMap { allVectors[$0.localIdentifier] }
-            guard let dimension = vectorsInGroup.first?.count else { continue }
-            var sum = [Float](repeating: 0, count: dimension)
-            for vec in vectorsInGroup {
-                for d in 0..<dimension { sum[d] += vec[d] }
-            }
-            let count = Float(vectorsInGroup.count)
-            centroids[key] = sum.map { $0 / count }
-        }
-
-        var mergeParent: [String: String] = Dictionary(uniqueKeysWithValues: groupKeys.map { ($0, $0) })
-
-        func mergeFind(_ x: String) -> String {
-            var x = x
-            while mergeParent[x] != x {
-                mergeParent[x] = mergeParent[mergeParent[x]!]!
-                x = mergeParent[x]!
-            }
-            return x
-        }
-
-        func mergeUnion(_ x: String, _ y: String) {
-            let rx = mergeFind(x), ry = mergeFind(y)
-            if rx != ry { mergeParent[rx] = ry }
-        }
-
-        for i in 0..<groupKeys.count {
-            guard let iCentroid = centroids[groupKeys[i]] else { continue }
-            for j in (i + 1)..<groupKeys.count {
-                guard let jCentroid = centroids[groupKeys[j]] else { continue }
-                if euclideanDistance(iCentroid, jCentroid) < mergeThreshold {
-                    mergeUnion(groupKeys[i], groupKeys[j])
-                }
-            }
-        }
-
-        // 5. 최종 그룹 (병합 결과 기준으로 취합)
-        var validGroups: [String: [Photo]] = [:]
-        for key in groupKeys {
-            let mergedRoot = mergeFind(key)
-            validGroups[mergedRoot, default: []].append(contentsOf: candidateGroups[key]!)
-        }
-        debugLog("📊 [SimilarPhoto] 병합 후 \(validGroups.count)개 그룹")
-
-        // 6. DB에서 PhotoEntity 조회용 맵
-        let allIdentifiers = photos.map { $0.localIdentifier }
-        let photoDescriptor = FetchDescriptor<PhotoEntity>(
-            predicate: #Predicate { allIdentifiers.contains($0.localIdentifier) }
-        )
-        let photoEntities = try context.fetch(photoDescriptor)
-        let entityMap = Dictionary(uniqueKeysWithValues: photoEntities.map { ($0.localIdentifier, $0) })
-
-        // 7. 앨범 저장 — 최종 그룹 크기가 minimumAlbumSize 미만이면 앨범을 만들지 않는다
-        for (clusterId, groupPhotos) in validGroups {
-            guard groupPhotos.count >= minimumAlbumSize else { continue }
-
-            let albumName = "similar_\(clusterId)"
-            let album: AlbumEntity
-
-            if existingAlbums.contains(where: { $0.name == albumName }),
-               let existingEntity = try context.fetch(FetchDescriptor<AlbumEntity>(
-                predicate: #Predicate { $0.name == albumName }
-               )).first {
-                album = existingEntity
+    /// 새 사진마다 전후 seconds 안에 찍힌 사진만 읽는다 — 겹치는 구간은 합쳐서 구간마다 한 번 조회(전체 사진을 꺼내지 않게)
+    private func fetchPhotos(around dates: [Date], within seconds: TimeInterval, context: ModelContext) throws -> [Photo] {
+        var ranges: [(start: Date, end: Date)] = []
+        for date in dates.sorted() {
+            let start = date.addingTimeInterval(-seconds)
+            let end = date.addingTimeInterval(seconds)
+            if let last = ranges.last, start <= last.end {
+                ranges[ranges.count - 1].end = max(last.end, end)
             } else {
-                album = AlbumEntity(
-                    name: albumName,
-                    displayName: "유사한 사진",
-                    isAuto: true,
-                    from: "similar"
-                )
-                context.insert(album)
+                ranges.append((start, end))
             }
-
-            var currentIds = Set(album.photos.map { $0.localIdentifier })
-            var added = 0
-
-            // 한 장씩 append하면 매번 관계 배열 전체를 다시 넣는다 — 모았다가 한 번에 넣는다
-            var newPhotos: [PhotoEntity] = []
-            for photo in groupPhotos {
-                guard let entity = entityMap[photo.localIdentifier] else { continue }
-                if !currentIds.contains(photo.localIdentifier) {
-                    newPhotos.append(entity)
-                    currentIds.insert(photo.localIdentifier)
-                    added += 1
-                }
-            }
-            album.photos.append(contentsOf: newPhotos)
-
-            album.photoCount = album.photos.count
-            album.refreshCover()
-            debugLog("📝 [SimilarPhoto] [\(albumName)] +\(added)장 / 총 \(album.photoCount)장")
         }
-
-        // 8. 저장
-        try context.save()
-        debugLog("✅ [SimilarPhoto] 완료")
+        return try ranges.flatMap { range in
+            let start = range.start, end = range.end
+            return try context.fetch(FetchDescriptor<PhotoEntity>(
+                predicate: #Predicate { $0.createdAt >= start && $0.createdAt <= end }
+            )).map { $0.toDomain() }
+        }
     }
 
     /// 증분 — 새 사진 전후 윈도우 안 사진만 같은 방식으로 묶어서 기존 앨범에 더하거나 새로 만든다
     public func clusterNewPhotos(
         newPhotos: [Photo],
-        allPhotos: [Photo],
         onProgress: @escaping @Sendable (Double) -> Void
     ) async throws {
         guard !newPhotos.isEmpty else { return }
 
         let context = ModelContext(container)
-        let sorted = allPhotos.sorted { $0.createdAt < $1.createdAt }
-        let newIds = Set(newPhotos.map { $0.localIdentifier })
         let windowSeconds = timeWindowMinutes * 60
+        let sorted = try fetchPhotos(around: newPhotos.map(\.createdAt), within: windowSeconds, context: context)
+            .sorted { $0.createdAt < $1.createdAt }
+        let newIds = Set(newPhotos.map { $0.localIdentifier })
 
         // 새 사진들 기준 전후 windowSeconds 안에 드는 사진(기존+신규)만 비교 대상으로 추출
         var extractIndices = Set<Int>()
@@ -230,7 +79,7 @@ public final class DefaultSimilarPhotoClusterRepository: SimilarPhotoClusterRepo
 
         let scoped = extractIndices.sorted().map { sorted[$0] }
         guard !scoped.isEmpty else { return }
-        debugLog("🔍 [SimilarPhoto] 증분 비교 대상 \(scoped.count)개 (전체 \(sorted.count)개 중, 새 사진 \(newPhotos.count)개)")
+        debugLog("🔍 [SimilarPhoto] 증분 비교 대상 \(scoped.count)개 (새 사진 주변에서 읽은 \(sorted.count)개 중, 새 사진 \(newPhotos.count)개)")
 
         // 1차: 시간 윈도우 슬라이딩 + Union-Find (scoped 대상으로만, 알고리즘은 전체 재계산 버전과 동일)
         var parent: [String: String] = Dictionary(uniqueKeysWithValues: scoped.map { ($0.localIdentifier, $0.localIdentifier) })
@@ -332,56 +181,67 @@ public final class DefaultSimilarPhotoClusterRepository: SimilarPhotoClusterRepo
         debugLog("📊 [SimilarPhoto] 증분 비교로 \(validGroups.count)개 그룹 확인")
 
         // 3. 결과 그룹을 기존 similar 앨범에 병합하거나 없으면 새로 생성 (기존 앨범은 삭제하지 않음)
-        let allIdentifiersInGroups = Set(validGroups.values.flatMap { $0.map { $0.localIdentifier } })
-        let photoDescriptor = FetchDescriptor<PhotoEntity>(
-            predicate: #Predicate { allIdentifiersInGroups.contains($0.localIdentifier) }
-        )
-        let photoEntities = try context.fetch(photoDescriptor)
-        let entityMap = Dictionary(uniqueKeysWithValues: photoEntities.map { ($0.localIdentifier, $0) })
+        // 특징 추출(수 분) 동안 붙잡고 있던 컨텍스트로 저장하면 그 사이 다른 쓰기를 덮어써서, 새로 읽어 반영한다(ModelWriter 참고)
+        try ModelWriter.write(container) { context in
+            let allIdentifiersInGroups = Set(validGroups.values.flatMap { $0.map { $0.localIdentifier } })
+            let photoDescriptor = FetchDescriptor<PhotoEntity>(
+                predicate: #Predicate { allIdentifiersInGroups.contains($0.localIdentifier) }
+            )
+            let photoEntities = try context.fetch(photoDescriptor)
+            let entityMap = Dictionary(uniqueKeysWithValues: photoEntities.map { ($0.localIdentifier, $0) })
 
-        for (_, groupPhotos) in validGroups {
-            let existingAlbum = groupPhotos
-                .compactMap { entityMap[$0.localIdentifier] }
-                .compactMap { entity in entity.albums.first(where: { $0.from == "similar" }) }
-                .first
+            for (_, groupPhotos) in validGroups {
+                // 그룹이 닿은 기존 비슷한 사진 앨범 — 새 사진이 두 앨범을 이으면 하나로 합친다(가장 이른 앨범을 남김)
+                let touchedAlbums = Dictionary(
+                    groupPhotos
+                        .compactMap { entityMap[$0.localIdentifier] }
+                        // 앞 그룹에서 합쳐져 지워진 앨범은 빼고
+                        .flatMap { entity in entity.albums.filter { $0.from == "similar" && !$0.isDeleted } }
+                        .map { ($0.id, $0) },
+                    uniquingKeysWith: { first, _ in first }
+                ).values.sorted { ($0.startDate ?? .distantFuture) < ($1.startDate ?? .distantFuture) }
 
-            // 기존 앨범에 붙는 건 그대로, 새 앨범만 최소 크기를 본다
-            guard existingAlbum != nil || groupPhotos.count >= minimumAlbumSize else { continue }
+                // 기존 앨범에 붙는 건 그대로, 새 앨범만 최소 크기를 본다
+                guard !touchedAlbums.isEmpty || groupPhotos.count >= minimumAlbumSize else { continue }
 
-            let album: AlbumEntity
-            if let existingAlbum {
-                album = existingAlbum
-            } else {
-                album = AlbumEntity(
-                    name: "similar_\(UUID().uuidString)",
-                    displayName: "유사한 사진",
-                    isAuto: true,
-                    from: "similar"
-                )
-                context.insert(album)
-            }
-
-            var currentIds = Set(album.photos.map { $0.localIdentifier })
-            var added = 0
-
-            // 한 장씩 append하면 매번 관계 배열 전체를 다시 넣는다 — 모았다가 한 번에 넣는다
-            var newPhotos: [PhotoEntity] = []
-            for photo in groupPhotos {
-                guard let entity = entityMap[photo.localIdentifier] else { continue }
-                if !currentIds.contains(photo.localIdentifier) {
-                    newPhotos.append(entity)
-                    currentIds.insert(photo.localIdentifier)
-                    added += 1
+                let album: AlbumEntity
+                if let kept = touchedAlbums.first {
+                    album = kept
+                } else {
+                    album = AlbumEntity(
+                        name: "similar_\(UUID().uuidString)",
+                        displayName: "유사한 사진",
+                        isAuto: true,
+                        from: "similar"
+                    )
+                    context.insert(album)
                 }
+
+                var currentIds = Set(album.photos.map { $0.localIdentifier })
+                // 한 장씩 append하면 매번 관계 배열 전체를 다시 넣는다 — 모았다가 한 번에 넣는다
+                var newPhotos: [PhotoEntity] = []
+                let mergedPhotos = touchedAlbums.dropFirst().flatMap { $0.photos }
+                for entity in groupPhotos.compactMap({ entityMap[$0.localIdentifier] }) + mergedPhotos
+                where !currentIds.contains(entity.localIdentifier) {
+                    newPhotos.append(entity)
+                    currentIds.insert(entity.localIdentifier)
+                }
+                album.photos.append(contentsOf: newPhotos)
+                for merged in touchedAlbums.dropFirst() {
+                    debugLog("🔀 [SimilarPhoto] [\(merged.name)] → [\(album.name)]로 합침")
+                    context.delete(merged)
+                }
+
+                album.photoCount = album.photos.count
+                let dates = album.photos.map(\.createdAt)
+                album.startDate = dates.min()
+                album.endDate = dates.max()
+                album.refreshCover()
+                debugLog("📝 [SimilarPhoto] [\(album.name)] +\(newPhotos.count)장 / 총 \(album.photoCount)장")
             }
-            album.photos.append(contentsOf: newPhotos)
 
-            album.photoCount = album.photos.count
-            album.refreshCover()
-            debugLog("📝 [SimilarPhoto] [\(album.name)] +\(added)장 / 총 \(album.photoCount)장")
+            try context.save()
         }
-
-        try context.save()
         debugLog("✅ [SimilarPhoto] 증분 처리 완료")
     }
 

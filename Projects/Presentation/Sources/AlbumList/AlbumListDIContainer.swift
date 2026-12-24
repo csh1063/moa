@@ -100,7 +100,7 @@ public final class AlbumListDIContainer {
 
     func makeDetailDIContainer(album: Album, isSelectMode: Bool) -> AlbumDetailDIContainer {
         AlbumDetailDIContainer(
-            album: album,
+            source: .album(album),
             photoLibraryRepository: photoLibraryRepository,
             albumDataRepository: albumDataRepository,
             labelRepository: photoLabelDataRepository,
